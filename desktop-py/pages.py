@@ -410,25 +410,31 @@ class DownloadsPage(Page):
                     break
 
     def refresh_live(self) -> None:
-        """Update progress/speed/eta from the live endpoints."""
-        for index in range(self.table.rowCount()):
-            if index >= len(self._rows):
-                break
-            snapshot = self._rows[index]
-            state = (snapshot.get("status") or "").upper()
-            if state not in ("DOWNLOADING", "PROCESSING", "RETRYING"):
-                continue
-            try:
-                live = api.progress(snapshot.get("id"))
-            except api.ApiError:
-                continue
-            holder = self.table.cellWidget(index, 2)
-            if holder and holder.layout().count():
-                bar = holder.layout().itemAt(0).widget()
-                if isinstance(bar, QProgressBar):
-                    bar.setValue(int(live.get("percent") or 0))
-            self.table.item(index, 3).setText(_fmt_speed(live.get("speedBytesPerSecond")))
-            self.table.item(index, 4).setText(_fmt_eta(live.get("etaSeconds")))
+        """Update one active row per call.
+
+        The server rate-limits loopback traffic (100 requests / 60s by default),
+        so polling every active job on every tick would trip a 429. Round-robin
+        keeps the request budget flat no matter how long the queue is.
+        """
+        active = [index for index, snapshot in enumerate(self._rows)
+                  if (snapshot.get("status") or "").upper() in ("DOWNLOADING", "PROCESSING", "RETRYING")]
+        if not active:
+            return
+        self._live_cursor = getattr(self, "_live_cursor", 0) % len(active)
+        index = active[self._live_cursor]
+        self._live_cursor += 1
+        snapshot = self._rows[index]
+        try:
+            live = api.progress(snapshot.get("id"))
+        except api.ApiError:
+            return
+        holder = self.table.cellWidget(index, 2)
+        if holder and holder.layout().count():
+            bar = holder.layout().itemAt(0).widget()
+            if isinstance(bar, QProgressBar):
+                bar.setValue(int(live.get("percent") or 0))
+        self.table.item(index, 3).setText(_fmt_speed(live.get("speedBytesPerSecond")))
+        self.table.item(index, 4).setText(_fmt_eta(live.get("etaSeconds")))
 
     def _on_selection(self) -> None:
         row_index = self.table.currentRow()

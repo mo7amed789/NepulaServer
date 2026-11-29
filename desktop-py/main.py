@@ -72,7 +72,10 @@ class MainWindow(QMainWindow):
         self.statusBar().addWidget(self._status)
 
         self._timer = QTimer(self)
-        self._timer.setInterval(1500)
+        # 2.5s live ticks with one progress call each, plus a full refresh every
+        # 12.5s, keeps the client near 50 requests/minute: the server's limiter
+        # allows 100 per 60s for loopback traffic.
+        self._timer.setInterval(2500)
         self._timer.timeout.connect(self._on_tick)
         self._timer.start()
         self._navigate(0)
@@ -177,7 +180,7 @@ class MainWindow(QMainWindow):
             self.queue.refresh_live()
         except Exception:  # noqa: BLE001 - a live read must never break the loop
             traceback.print_exc()
-        if self._tick % 4 == 0:
+        if self._tick % 5 == 0:
             self._refresh_all()
 
     def _refresh_all(self) -> None:

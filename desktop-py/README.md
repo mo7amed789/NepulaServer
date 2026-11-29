@@ -80,3 +80,10 @@ plugin reports zero font families here and every glyph renders as a box.
 - License activation is read-only here; activate through the web UI or the
   WinForms settings page.
 - Nothing launches this client automatically — it is started by hand as above.
+
+## Request budget
+
+The server rate-limits traffic per IP (100 requests / 60 s by default,
+`RateLimiting:PermitLimit`). The client therefore polls one active download per
+2.5 s tick (round-robin) and does a full refresh every 12.5 s, which stays near
+50 requests/minute even with a long queue.
