@@ -274,6 +274,25 @@
             } catch (_) { }
         }
 
+        // Pull the real reason out of any error shape the server sends:
+        // {error:{reason,fix}} (ErrorCatalog), {error:"string"}, {detail}, {message}.
+        function extractErrorReason(data, res, fallback) {
+            if (data && typeof data === 'object') {
+                const err = data.error;
+                if (err && typeof err === 'object') {
+                    const parts = [];
+                    if (err.reason) parts.push(String(err.reason));
+                    else if (err.title) parts.push(String(err.title));
+                    if (err.fix) parts.push('Fix: ' + err.fix);
+                    if (parts.length) return parts.join(' ');
+                }
+                if (typeof err === 'string' && err) return err;
+                if (data.detail) return String(data.detail);
+                if (data.message) return String(data.message);
+            }
+            return res ? (fallback + ' (HTTP ' + res.status + ')') : fallback;
+        }
+
         async function submitLicense(e) {
             e.preventDefault();
             const btn = document.getElementById('submitLicenseBtn');
@@ -293,8 +312,7 @@
                 
                 if (!res.ok) {
                     const data = await res.json().catch(() => ({}));
-                    const msg = (data.error && (data.error.reason || data.error.title)) || data.message || 'Failed to activate license';
-                    throw new Error(msg);
+                    throw new Error(extractErrorReason(data, res, 'Failed to activate license'));
                 }
                 
                 // Success
@@ -355,7 +373,7 @@
                     showLicensingResult(true, 'تم الحفظ والاتصال ناجح: ' + data.baseUrl, data.notes);
                     loadSetupStatus();
                 } else {
-                    showLicensingResult(false, data.error || data.detail || 'فشل الحفظ أو الاتصال.', data.notes);
+                    showLicensingResult(false, extractErrorReason(data, res, 'فشل الحفظ أو الاتصال.'), data.notes);
                     if (data.baseUrl) input.value = data.baseUrl;
                 }
             } catch (err) {

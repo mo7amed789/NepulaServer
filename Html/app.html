@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr" data-theme="dark">
+<html lang="en" dir="ltr" data-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -104,9 +104,64 @@
         @keyframes spin {
             100% { transform: rotate(360deg); }
         }
+        /* License gate overlay: blocks the dashboard until the server is activated */
+        .license-gate{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:var(--bg-base);padding:24px;overflow:auto;}
+        .license-gate.hidden{display:none;}
+        .license-gate-card{width:100%;max-width:430px;background:var(--bg-surface);border:1px solid var(--border);border-radius:16px;padding:28px 24px;box-shadow:0 24px 64px rgba(0,0,0,.55);}
+        .license-gate-brand{display:flex;align-items:center;gap:10px;margin-bottom:14px;color:var(--primary);}
+        .license-gate-card h1{font-size:1.35rem;margin:0 0 6px;}
+        .license-gate-sub{color:var(--text-secondary);font-size:.875rem;margin:0 0 18px;}
+        .license-gate-field{margin-bottom:14px;}
+        .license-gate-optional{color:var(--text-muted);font-weight:400;font-size:.75rem;}
+        .license-gate-activate{width:100%;justify-content:center;margin-top:4px;}
+        .license-gate-meta{margin-top:16px;padding-top:14px;border-top:1px solid var(--border);color:var(--text-muted);font-size:.75rem;word-break:break-all;}
+        .license-gate-meta code{color:var(--text-secondary);}
     </style>
 </head>
 <body>
+    <!-- License Gate: shown instead of the dashboard while the server is not activated -->
+    <div id="licenseGate" class="license-gate hidden" role="dialog" aria-modal="true" aria-labelledby="licenseGateTitle">
+        <div class="license-gate-card">
+            <div class="license-gate-brand">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+                <span class="section-kicker">ACTIVATION REQUIRED</span>
+            </div>
+            <h1 id="licenseGateTitle">Activate Tanzeel</h1>
+            <p class="license-gate-sub">This server is not activated yet. Enter the license key issued by NebulaLicensingServer to unlock the dashboard and downloads.</p>
+            <form onsubmit="gateActivate(event)">
+                <div class="license-gate-field">
+                    <label class="label" for="gateLicenseKey">License key</label>
+                    <input type="text" id="gateLicenseKey" class="input" placeholder="NBL-XXXX-XXXX-XXXX-XXXX" required autocomplete="off" spellcheck="false">
+                </div>
+                <button type="submit" class="btn btn-primary license-gate-activate" id="btnGateActivate">Activate license</button>
+            </form>
+            <div class="license-gate-field" style="margin-top:14px;">
+                <label class="label" for="gateLicensingUrl">Licensing server URL <span class="license-gate-optional">(only if not linked yet)</span></label>
+                <div class="url-entry">
+                    <input type="text" id="gateLicensingUrl" class="input" placeholder="http://localhost:5244" autocomplete="off" spellcheck="false">
+                    <button type="button" class="btn btn-secondary" id="btnGateTestUrl" onclick="gateSaveUrl()">Save &amp; test</button>
+                </div>
+                <div id="gateUrlStatus" class="input-error-text" style="display:none;"></div>
+            </div>
+            <div id="gateError" class="input-error-text" style="display:none;"></div>
+            <div class="license-gate-meta">Machine hash: <code id="gateMachineHash">…</code></div>
+        </div>
+    </div>
+    <!-- YouTube sign-in prompt: shown when a download hits YouTube's bot check -->
+    <div id="ytSignInModal" class="license-gate hidden" role="dialog" aria-modal="true" aria-labelledby="ytModalTitle">
+        <div class="license-gate-card">
+            <div class="license-gate-brand">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+                <span class="section-kicker">YOUTUBE BOT CHECK</span>
+            </div>
+            <h1 id="ytModalTitle">Sign in with Google</h1>
+            <p class="license-gate-sub">YouTube is asking this server to prove it is not a bot. A one-time Google sign-in fixes it: a sign-in window opens on the server, you sign in there, and cookies sync automatically — no manual cookie files.</p>
+            <div id="ytModalCookieStatus" class="license-gate-meta">Cookie status: checking…</div>
+            <button type="button" class="btn btn-primary license-gate-activate" id="btnYtModalSignIn" onclick="openYouTubeSignIn(true)">Sign in with Google</button>
+            <button type="button" class="btn btn-secondary license-gate-activate" onclick="closeYtModal()" style="margin-top:8px;">Later</button>
+            <div id="ytModalStatus" class="input-error-text" style="display:none;"></div>
+        </div>
+    </div>
     <div class="container app-shell">
         <!-- Header -->
         <header class="card app-header">
@@ -177,6 +232,15 @@
                 </div>
                 <div>
                     <button id="btnStartupToggle" class="btn btn-secondary btn-compact" onclick="toggleStartupApp()">Checking...</button>
+                </div>
+            </div>
+            <div class="startup-row">
+                <div>
+                    <div class="label">YouTube Sign-In</div>
+                    <div class="field-help" id="cookieStatusText">Checking cookies…</div>
+                </div>
+                <div>
+                    <button id="btnYouTubeSignIn" class="btn btn-secondary btn-compact" onclick="openYouTubeSignIn()">Sign in with Google</button>
                 </div>
             </div>
         </section>
@@ -517,6 +581,11 @@
                 if (etaBox) etaBox.textContent = '—';
                 if (document.getElementById('btnStart').disabled) {
                     showToast(state === 'FAILED' ? 'Failed' : 'Cancelled', message || `Job ${state.toLowerCase()}`, state === 'FAILED' ? 'error' : 'warning');
+                }
+                // Bot detection: offer the one-click Google sign-in instead of
+                // leaving the user to hand-craft a cookies.txt file.
+                if (message && message.toLowerCase().includes('bot detection')) {
+                    showYtSignInModal();
                 }
                 document.getElementById('btnStart').disabled = false;
             } else {
@@ -1573,6 +1642,230 @@
                 btnStart.disabled = !isServerLicensed;
                 btnStart.title = isServerLicensed ? '' : 'Activate a valid license key to unlock downloads';
             }
+            // Full-page gate: the whole dashboard stays blocked until activated.
+            if (isServerLicensed) {
+                hideLicenseGate();
+            } else {
+                showLicenseGate();
+            }
+        }
+
+        let dashboardStarted = false;
+        let gateInitialised = false;
+
+        // Pull the real reason out of any error shape the server sends:
+        // {error:{reason,fix}} (ErrorCatalog), {error:"string"}, {detail}, {message}.
+        // Keeps the actionable fix and, when nothing structured arrived, falls
+        // back to the HTTP status instead of a vague message.
+        function extractErrorReason(data, res, fallback) {
+            if (data && typeof data === 'object') {
+                const err = data.error;
+                if (err && typeof err === 'object') {
+                    const parts = [];
+                    if (err.reason) parts.push(String(err.reason));
+                    else if (err.title) parts.push(String(err.title));
+                    if (err.fix) parts.push('Fix: ' + err.fix);
+                    if (parts.length) return parts.join(' ');
+                }
+                if (typeof err === 'string' && err) return err;
+                if (data.detail) return String(data.detail);
+                if (data.message) return String(data.message);
+            }
+            return res ? (fallback + ' (HTTP ' + res.status + ')') : fallback;
+        }
+
+        function startDashboard() {
+            if (dashboardStarted) return;
+            dashboardStarted = true;
+            restoreSavedQuality();
+            enforceAudioRules();
+            loadPairingData();
+            loadHistory();
+            loadStartupApp();
+            loadCookieStatus();
+            updateNotificationBellState();
+        }
+
+        function showLicenseGate() {
+            const gate = document.getElementById('licenseGate');
+            if (!gate) return;
+            gate.classList.remove('hidden');
+            initLicenseGate();
+        }
+
+        function hideLicenseGate() {
+            const gate = document.getElementById('licenseGate');
+            if (gate) gate.classList.add('hidden');
+        }
+
+        async function initLicenseGate() {
+            if (gateInitialised) return;
+            gateInitialised = true;
+            try {
+                const [statusRes, urlRes] = await Promise.all([
+                    fetch('/api/setup/status'),
+                    fetch('/api/setup/licensing')
+                ]);
+                const status = await statusRes.json();
+                const url = await urlRes.json();
+                const hashEl = document.getElementById('gateMachineHash');
+                if (hashEl && status.machineHash) {
+                    hashEl.textContent = String(status.machineHash).slice(0, 8) + '…' + String(status.machineHash).slice(-4);
+                }
+                const urlInput = document.getElementById('gateLicensingUrl');
+                if (urlInput && url.baseUrl) urlInput.value = url.baseUrl;
+            } catch (_) {
+                // Gate still works: the fields just stay empty.
+            }
+        }
+
+        async function gateSaveUrl() {
+            const input = document.getElementById('gateLicensingUrl');
+            const statusEl = document.getElementById('gateUrlStatus');
+            const btn = document.getElementById('btnGateTestUrl');
+            const value = (input.value || '').trim();
+            if (!value) return;
+            btn.disabled = true;
+            btn.textContent = 'Testing...';
+            statusEl.style.display = 'none';
+            try {
+                const res = await fetch('/api/setup/licensing', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ baseUrl: value })
+                });
+                const data = await res.json().catch(() => ({}));
+                statusEl.textContent = data.success
+                    ? 'Licensing server linked: ' + (data.baseUrl || value)
+                    : extractErrorReason(data, res, 'Could not reach the licensing server.');
+                if (!data.success && Array.isArray(data.notes) && data.notes.length) {
+                    statusEl.textContent += ' — ' + data.notes.join('; ');
+                }
+                statusEl.style.display = 'block';
+                statusEl.style.color = data.success ? 'var(--success)' : '';
+                if (data.success && data.baseUrl) input.value = data.baseUrl;
+            } catch (_) {
+                statusEl.textContent = 'Could not reach the licensing server URL.';
+                statusEl.style.display = 'block';
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Save & test';
+            }
+        }
+
+        // ---- YouTube sign-in (Google) + cookie sync ----
+        async function loadCookieStatus() {
+            const el = document.getElementById('cookieStatusText');
+            const modalEl = document.getElementById('ytModalCookieStatus');
+            try {
+                const res = await fetch('/api/system/cookies');
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const d = await res.json();
+                const text = d.exists
+                    ? (d.isLoggedIn
+                        ? 'Signed in — ' + d.count + ' cookies synced' + (d.lastModified ? ' · ' + new Date(d.lastModified).toLocaleString() : '')
+                        : 'cookies.txt exists but holds no Google session — sign in again')
+                    : 'Not signed in — YouTube downloads may be blocked by bot detection.';
+                if (el) el.textContent = text;
+                if (modalEl) modalEl.textContent = 'Cookie status: ' + text;
+                return d;
+            } catch (_) {
+                if (el) el.textContent = 'Cookie status unavailable.';
+                return null;
+            }
+        }
+
+        let cookiePollTimer = null;
+
+        function pollCookieSync() {
+            clearTimeout(cookiePollTimer);
+            let tries = 0;
+            const tick = async () => {
+                tries++;
+                const d = await loadCookieStatus();
+                if (d && d.exists && d.isLoggedIn) {
+                    clearTimeout(cookiePollTimer);
+                    showToast('Cookies Synced', 'YouTube cookies saved — try the download again.', 'success');
+                    closeYtModal();
+                    return;
+                }
+                if (tries < 90) cookiePollTimer = setTimeout(tick, 5000);
+            };
+            cookiePollTimer = setTimeout(tick, 5000);
+        }
+
+        async function openYouTubeSignIn(fromModal) {
+            const btns = [document.getElementById('btnYouTubeSignIn'), document.getElementById('btnYtModalSignIn')];
+            btns.forEach(b => { if (b) b.disabled = true; });
+            const statusEl = document.getElementById('ytModalStatus');
+            try {
+                const res = await fetch('/api/system/cookies/sync', { method: 'POST' });
+                const data = await res.json().catch(() => ({}));
+                if (statusEl) {
+                    statusEl.textContent = data.message || '';
+                    statusEl.style.display = 'block';
+                    statusEl.style.color = data.opened ? 'var(--success)' : '';
+                }
+                showToast('YouTube Sign-In', data.message || 'Sign-in window requested.', data.opened ? 'success' : 'warning');
+                if (data.opened) {
+                    pollCookieSync();
+                    if (fromModal) setTimeout(closeYtModal, 2500);
+                }
+            } catch (e) {
+                if (statusEl) {
+                    statusEl.textContent = 'Could not reach the server: ' + e.message;
+                    statusEl.style.display = 'block';
+                }
+            } finally {
+                btns.forEach(b => { if (b) b.disabled = false; });
+            }
+        }
+
+        function showYtSignInModal() {
+            const m = document.getElementById('ytSignInModal');
+            if (m) {
+                m.classList.remove('hidden');
+                loadCookieStatus();
+            }
+        }
+
+        function closeYtModal() {
+            const m = document.getElementById('ytSignInModal');
+            if (m) m.classList.add('hidden');
+            clearTimeout(cookiePollTimer);
+        }
+
+        async function gateActivate(event) {
+            if (event) event.preventDefault();
+            const keyInput = document.getElementById('gateLicenseKey');
+            const btn = document.getElementById('btnGateActivate');
+            const err = document.getElementById('gateError');
+            const licenseKey = (keyInput.value || '').trim();
+            if (!licenseKey) return;
+            err.style.display = 'none';
+            btn.disabled = true;
+            btn.textContent = 'Activating...';
+            try {
+                const res = await fetch('/api/setup/license', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ licenseKey })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    throw new Error(extractErrorReason(data, res, 'Activation failed'));
+                }
+                isServerLicensed = true;
+                hideLicenseGate();
+                startDashboard();
+                showToast('License Activated', 'This server is now activated.', 'success');
+            } catch (e) {
+                err.textContent = e.message;
+                err.style.display = 'block';
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Activate license';
+            }
         }
 
         async function activateLicenseFromApp(event) {
@@ -1594,7 +1887,7 @@
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
-                    const msg = (data.error && (data.error.reason || data.error.title)) || data.message || 'Activation failed';
+                    const msg = extractErrorReason(data, res, 'Activation failed');
                     throw new Error(msg);
                 }
                 updateLicenseGate(true);
@@ -1609,12 +1902,25 @@
         }
 
         document.getElementById('autoDownload').checked = localStorage.getItem('nebula.autoDownload') === 'true';
-        restoreSavedQuality();
-        enforceAudioRules();
-        loadPairingData();
-        loadHistory();
-        loadStartupApp();
-        updateNotificationBellState();
+
+        // License gate: while the server is not activated, show the activation
+        // screen and hold the dashboard back until a valid key is activated.
+        (async function bootWithLicenseGate() {
+            try {
+                const res = await fetch('/api/server/state');
+                if (res.ok) {
+                    const state = await res.json();
+                    if (state && state.isLicensed === false) {
+                        showLicenseGate();
+                        return;
+                    }
+                }
+            } catch (_) {
+                // Server unreachable: the polling in loadPairingData re-gates
+                // as soon as state arrives.
+            }
+            startDashboard();
+        })();
     </script>
     <script src="/static/animations.min.js"></script>
 </body>
