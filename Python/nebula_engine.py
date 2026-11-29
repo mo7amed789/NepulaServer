@@ -74,7 +74,11 @@ BASE_DIR     = Path(__file__).resolve().parent   # Engine\
 APP_BASE_DIR = BASE_DIR.parent                   # app root
 
 # ─── Data directories ─────────────────────────────────────────────────────────
-_data_env = os.environ.get("TANZEEL_DATA") or os.environ.get("NEBULA_DATA")
+_data_env = (
+    os.environ.get("TANZEEL_DATA_DIR")   # what the .NET server actually sets
+    or os.environ.get("TANZEEL_DATA")
+    or os.environ.get("NEBULA_DATA")
+)
 PROGRAM_DATA = Path(_data_env) if _data_env else (
     Path(os.environ.get("ProgramData", "C:/ProgramData")) / "Tanzeel"
 )
@@ -494,6 +498,13 @@ def _build_cookie_variants(base_opts: dict, job_id: str) -> list[tuple[str, dict
         if clean:
             with_file = copy.deepcopy(base_opts)
             with_file["cookiefile"] = str(clean)
+            # A signed-in session changes which YouTube clients work: the
+            # visionos client refuses cookies entirely and the web client is
+            # subject to the SABR-only experiment, which together left only
+            # 240p/360p formats selectable even for 4K requests. yt-dlp's
+            # default client list handles cookies + PO tokens correctly, so
+            # drop the hardcoded override whenever cookies are in play.
+            with_file.pop("extractor_args", None)
             variants.append(("cookies file", with_file))
 
     browsers = _browser_cookies_source()
@@ -1233,12 +1244,14 @@ def _raise_download_error(raw: str, url: str, job_id: str) -> None:
         if cookies_path:
             hint = (
                 "YouTube rejected the request (bot detection). "
-                f"Your cookies file may be expired. Re-export a fresh cookies.txt and replace: {cookies_path}"
+                f"Your cookies file may be expired. Click 'Sign in with Google' in the dashboard "
+                f"to refresh it in place: {cookies_path}"
             )
         else:
             hint = (
                 "YouTube rejected the request (bot detection). "
-                "Export cookies.txt and place it in the app directory, or configure in Settings."
+                "Open the dashboard and click 'Sign in with Google' — a sign-in window opens on the "
+                "server and cookies sync automatically."
             )
         raise RuntimeError(hint)
 

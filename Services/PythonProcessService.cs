@@ -72,6 +72,11 @@ public class PythonProcessService
         startInfo.Environment["PYTHONUNBUFFERED"] = "1";
         startInfo.Environment["PYTHONIOENCODING"] = "utf-8";
         startInfo.Environment["PYTHONUTF8"] = "1";
+        // The engine resolves its data directory (cookies.txt, downloads,
+        // temp) from this variable; without it the engine falls back to
+        // %ProgramData%\Tanzeel and never sees cookies the server saved into
+        // a custom data directory.
+        startInfo.Environment["TANZEEL_DATA_DIR"] = RuntimePaths.Data;
         // Do not inherit a stale machine-level proxy when the user has not
         // configured one in the download request. yt-dlp receives an explicit
         // empty proxy through the request options and connects directly.
