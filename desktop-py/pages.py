@@ -84,8 +84,8 @@ class Page(QScrollArea):
         holder = QWidget()
         self.setWidget(holder)
         self.layout_ = QVBoxLayout(holder)
-        self.layout_.setContentsMargins(32, 24, 32, 24)
-        self.layout_.setSpacing(14)
+        self.layout_.setContentsMargins(28, 12, 28, 10)
+        self.layout_.setSpacing(9)
         breadcrumb = QLabel("Workspace / " + title)
         breadcrumb.setObjectName("Breadcrumb")
         heading = QLabel(title)
@@ -96,7 +96,7 @@ class Page(QScrollArea):
         self.layout_.addWidget(breadcrumb)
         self.layout_.addWidget(heading)
         self.layout_.addWidget(sub)
-        self.layout_.addSpacing(6)
+        self.layout_.addSpacing(2)
 
     def add(self, widget: QWidget) -> QWidget:
         self.layout_.addWidget(widget)
@@ -157,7 +157,7 @@ class DownloadPage(Page):
         source.add_layout(row(paste, info, 1))
 
         self.thumbnail = QLabel("Media preview")
-        self.thumbnail.setFixedSize(260, 146)
+        self.thumbnail.setFixedSize(168, 94)
         self.thumbnail.setAlignment(Qt.AlignCenter)
         self.thumbnail.setObjectName("Muted")
         self.preview_title = QLabel("Paste a link to load its title and thumbnail.")
@@ -191,31 +191,47 @@ class DownloadPage(Page):
         self.bitrate.addItems(BITRATES)
         if self._prefs.get("default_audio_bitrate") in BITRATES:
             self.bitrate.setCurrentText(self._prefs["default_audio_bitrate"])
-        options.add_layout(self._labelled("Format", self.format))
-        options.add_layout(self._labelled("Video quality", self.quality))
-        options.add_layout(self._labelled("Audio bitrate (kbps)", self.bitrate))
+        # Captions sit above equal-width controls (Apple form style) instead of
+        # three full-width label rows, which keeps the card above the fold.
+        options.add_layout(row(
+            self._field("Format", self.format),
+            self._field("Video quality", self.quality),
+            self._field("Audio bitrate (kbps)", self.bitrate),
+            1))
 
         self.fast = Switch("Fast processing")
         self.fast.setChecked(True)
         self.playlist = Switch("Download playlist")
         self.vocals = Switch("Extract vocals")
-        for widget in (self.fast, self.playlist, self.vocals):
-            options.add(widget)
+        options.add_layout(row(self.fast, self.playlist, self.vocals, 1))
 
+        # Download range: the first and last playlist item to fetch. Kept
+        # visible in the card (the old row was easy to miss) and enabled by the
+        # playlist switch; playlist links turn it on automatically.
+        self.range_label = QLabel("Download items")
+        self.range_label.setObjectName("FieldCaption")
         self.first_item = QSpinBox()
         self.first_item.setRange(1, 100000)
+        self.first_item.setValue(1)
+        self.first_item.setFixedWidth(104)
+        self.first_item.setPrefix("from  ")
         self.last_item = QSpinBox()
         self.last_item.setRange(0, 100000)
-        self.last_item.setSpecialValueText("all")
-        range_row = row(QLabel("Playlist range"), self.first_item, QLabel("to"), self.last_item, 1)
-        options.add_layout(range_row)
+        self.last_item.setValue(0)
+        self.last_item.setFixedWidth(104)
+        self.last_item.setSpecialValueText("to  all")
+        self.range_hint = QLabel("Turn on “Download playlist” to download only a part of a playlist.")
+        self.range_hint.setObjectName("Muted")
+        self.range_hint.setWordWrap(True)
+        options.add_layout(row(self.range_label, self.first_item, self.last_item, self.range_hint, 1))
         self.first_item.setEnabled(False)
         self.last_item.setEnabled(False)
         self.playlist.checkedChanged = self._on_playlist_changed
 
         self.advanced_toggle = Switch("Advanced options (trim, speed limit, proxy)")
         self.advanced_toggle.checkedChanged = self._on_advanced_changed
-        options.add(self.advanced_toggle)
+        open_downloads = QPushButton("Open downloads", clicked=lambda: _open_path(self._downloads_path()))
+        options.add_layout(row(self.advanced_toggle, open_downloads, 1))
 
         self.advanced_panel = QWidget()
         advanced = QVBoxLayout(self.advanced_panel)
@@ -240,23 +256,24 @@ class DownloadPage(Page):
         advanced.addWidget(self.data_saver)
         self.advanced_panel.setVisible(False)
         options.add(self.advanced_panel)
-        options.add_layout(row(QPushButton("Open downloads", clicked=lambda: _open_path(self._downloads_path())), 1))
         self.add(options)
 
-        summary = Card("Summary")
+        summary = Card()
         self.summary_format = QLabel("Format  mp4")
         self.summary_quality = QLabel("Quality  best")
         self.summary_mode = QLabel("Mode  Single item · Fast processing")
         for label in (self.summary_format, self.summary_quality, self.summary_mode):
             label.setObjectName("Muted")
-            summary.add(label)
         self.start_button = QPushButton("Start download")
         self.start_button.setObjectName("Primary")
         self.start_button.clicked.connect(lambda: self._submit(False))
         self.queue_button = QPushButton("Add to queue")
         self.queue_button.clicked.connect(lambda: self._submit(True))
-        summary.add_layout(row(self.start_button, self.queue_button, 1))
-        self.add(summary)
+        summary.add_layout(row(self.summary_format, self.summary_quality, self.summary_mode,
+                               self.start_button, self.queue_button, 1))
+        # Pinned under the page by main.py, so "Start download" never hides below
+        # the fold the way it used to.
+        self.footer = summary
 
         for signal in (
             self.format.currentTextChanged,
@@ -291,11 +308,16 @@ class DownloadPage(Page):
         return os.path.join(os.environ.get("ProgramData", "C:\\ProgramData"), "Tanzeel", "Downloads")
 
     @staticmethod
-    def _labelled(text: str, widget: QWidget) -> QHBoxLayout:
-        label = QLabel(text)
-        label.setFixedWidth(200)
-        widget.setMaximumWidth(240)
-        return row(label, widget, 1)
+    def _field(text: str, widget: QWidget) -> QVBoxLayout:
+        """Apple-style form field: a small caption above the control."""
+        caption = QLabel(text)
+        caption.setObjectName("FieldCaption")
+        widget.setMinimumWidth(120)
+        box = QVBoxLayout()
+        box.setSpacing(4)
+        box.addWidget(caption)
+        box.addWidget(widget)
+        return box
 
     def _sync_summary(self) -> None:
         audio = self.format.currentText() == "mp3"
@@ -318,14 +340,27 @@ class DownloadPage(Page):
     def _on_playlist_changed(self, checked: bool) -> None:
         self.first_item.setEnabled(checked)
         self.last_item.setEnabled(checked)
+        self.range_hint.setText(
+            "Only the items between “from” and “to” are downloaded." if checked
+            else "Turn on “Download playlist” to download only a part of a playlist.")
         self._sync_summary()
 
     def _on_advanced_changed(self, checked: bool) -> None:
         self.advanced_panel.setVisible(checked)
 
+    @staticmethod
+    def _looks_like_playlist(url: str) -> bool:
+        lowered = url.lower()
+        return any(token in lowered for token in
+                   ("list=", "/playlist", "/sets/", "/albums/", "/@"))
+
     def _on_url_changed(self) -> None:
         self._preview_timer.stop()
-        if self.url.text().strip():
+        text = self.url.text().strip()
+        if text and not self.playlist.isChecked() and self._looks_like_playlist(text):
+            self.playlist.setChecked(True)
+            self._on_playlist_changed(True)
+        if text:
             self._preview_timer.start()
         else:
             self.preview_title.setText("Paste a link to load its title and thumbnail.")
@@ -428,6 +463,11 @@ class DownloadPage(Page):
         url = self.url.text().strip()
         if not url:
             QMessageBox.information(self, "Tanzeel", "Paste a media link first.")
+            return
+        if self.playlist.isChecked() and self.last_item.value() > 0 \
+                and self.first_item.value() > self.last_item.value():
+            QMessageBox.warning(self, "Tanzeel",
+                                "The “from” item must not be after the “to” item.")
             return
 
         options = self._build_options(url, allow_duplicate=allow_duplicate)

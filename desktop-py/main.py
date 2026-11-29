@@ -197,8 +197,22 @@ class MainWindow(QMainWindow):
         self.settings.google_signin_requested.connect(self._open_google_signin)
         self.settings.notify.connect(self._toast)
 
-        for page in (self.downloads, self.queue, self.images, self.overview, self.settings):
+        for page in (self.queue, self.images, self.overview, self.settings):
             self.stack.addWidget(page)
+
+        # New download keeps its action bar pinned under the scrolling page so the
+        # "Start download" button and the item range stay visible at any size.
+        downloads_view = QWidget()
+        downloads_layout = QVBoxLayout(downloads_view)
+        downloads_layout.setContentsMargins(0, 0, 0, 0)
+        downloads_layout.setSpacing(0)
+        downloads_layout.addWidget(self.downloads, 1)
+        footer = QWidget()
+        footer_layout = QVBoxLayout(footer)
+        footer_layout.setContentsMargins(28, 2, 28, 12)
+        footer_layout.addWidget(self.downloads.footer)
+        downloads_layout.addWidget(footer)
+        self.stack.insertWidget(0, downloads_view)
         layout.addWidget(self.stack)
 
         self.toast = Toast(self.content)

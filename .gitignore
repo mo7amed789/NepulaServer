@@ -51,3 +51,8 @@ jwt.secret
 license-binding.json
 server.json
 cookies.txt
+
+# Desktop UI review screenshots
+/shot-*.png
+/crop-*.png
+/smoke/

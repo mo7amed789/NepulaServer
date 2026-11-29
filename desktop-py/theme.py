@@ -195,6 +195,7 @@ QLabel#PageTitle    {{ font-size: {h1_pt}pt; font-weight: 700; letter-spacing: -
 QLabel#PageSubtitle {{ color: {p['muted']}; font-size: {base_pt}pt; font-weight: 400; }}
 QLabel#Muted        {{ color: {p['muted']}; }}
 QLabel#CardTitle    {{ font-size: {h3_pt}pt; font-weight: 600; }}
+QLabel#FieldCaption {{ color: {p['muted']}; font-size: {sm_pt}pt; font-weight: 600; }}
 QLabel#StatValue    {{ color: {p['accent']}; font-size: 24pt; font-weight: 700; letter-spacing: -0.5px; }}
 QLabel#StatTitle    {{ color: {p['muted']}; font-size: {sm_pt}pt; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; }}
 

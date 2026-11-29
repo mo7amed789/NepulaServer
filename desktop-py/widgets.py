@@ -5,8 +5,8 @@ from __future__ import annotations
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QRectF, QSize, Qt, Property
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionViewItem,
-    QVBoxLayout, QWidget,
+    QFrame, QHBoxLayout, QLabel, QLayout, QSizePolicy, QStyle, QStyledItemDelegate,
+    QStyleOptionViewItem, QVBoxLayout, QWidget,
 )
 
 import theme
@@ -19,8 +19,8 @@ class Card(QFrame):
         super().__init__(parent)
         self.setObjectName("Card")
         self.body = QVBoxLayout(self)
-        self.body.setContentsMargins(20, 18, 20, 18)
-        self.body.setSpacing(10)
+        self.body.setContentsMargins(18, 14, 18, 14)
+        self.body.setSpacing(8)
         if title:
             label = QLabel(title)
             label.setObjectName("CardTitle")
@@ -249,13 +249,15 @@ class Badge(QWidget):
         painter.end()
 
 
-def row(*widgets: QWidget, spacing: int = 10) -> QHBoxLayout:
+def row(*widgets: QWidget | QLayout, spacing: int = 10) -> QHBoxLayout:
     layout = QHBoxLayout()
     layout.setSpacing(spacing)
     layout.setContentsMargins(0, 0, 0, 0)
     for widget in widgets:
         if isinstance(widget, int):
             layout.addStretch(widget)
+        elif isinstance(widget, QLayout):
+            layout.addLayout(widget)
         else:
             layout.addWidget(widget)
     return layout

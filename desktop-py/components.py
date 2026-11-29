@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QRect, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
+    QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
+    QVBoxLayout, QWidget,
 )
 
 import theme
@@ -203,9 +204,14 @@ class SegmentedTabs(QWidget):
         super().__init__(parent)
         self._palette = theme.palette()
         self._current = 0
+        # A stylesheet background only paints on a plain QWidget subclass with
+        # WA_StyledBackground, and the control must span the full card width.
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setFixedHeight(36)
         self._layout = QHBoxLayout(self)
-        self._layout.setContentsMargins(0, 0, 0, 0)
-        self._layout.setSpacing(4)
+        self._layout.setContentsMargins(4, 4, 4, 4)
+        self._layout.setSpacing(2)
 
         self.indicator = QFrame(self)
         self.indicator.setObjectName("SegmentIndicator")
@@ -217,9 +223,8 @@ class SegmentedTabs(QWidget):
             button.setCheckable(True)
             button.setCursor(Qt.PointingHandCursor)
             button.clicked.connect(lambda _=False, i=index: self.set_index(i, emit=True))
-            self._layout.addWidget(button)
+            self._layout.addWidget(button, 1)
             self.buttons.append(button)
-        self._layout.addStretch(1)
         self._restyle()
 
     def _restyle(self) -> None:
@@ -230,8 +235,8 @@ class SegmentedTabs(QWidget):
         for index, button in enumerate(self.buttons):
             active = index == self._current
             button.setStyleSheet(
-                "background: transparent; border: none; padding: 6px 16px; font-weight: 600;"
-                + (f" color: {self._palette['accent']};" if active else f" color: {self._palette['muted']};")
+                "background: transparent; border: none; padding: 6px 8px; font-weight: 600;"
+                + (f" color: {self._palette['text']};" if active else f" color: {self._palette['muted']};")
             )
 
     def set_palette_tokens(self, palette: dict) -> None:
@@ -248,7 +253,7 @@ class SegmentedTabs(QWidget):
         animate = animate and self.isVisible()
         self._restyle()
         button = self.buttons[index]
-        target = QRect(button.x() - 4, button.y() - 3, button.width() + 8, button.height() + 6)
+        target = QRect(button.geometry())
         if animate and not self.indicator.geometry().isNull():
             animation = QPropertyAnimation(self.indicator, b"geometry", self)
             animation.setDuration(170)
