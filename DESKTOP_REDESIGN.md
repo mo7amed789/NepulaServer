@@ -11,3 +11,15 @@ Run `dotnet run --project Tools/DesktopChecks -c Release -- <render-directory>` 
 Launch `bin/Release/net10.0-windows/win-x64/NebulaServer.exe`. Keep the output folder intact. A development build resolves the Python runtime from this repository; use `dotnet publish -c Release` to package the bundled runtime for another computer.
 
 The word Enterprise describes the requested redesign. This change does not certify the application for organizational deployment, add SSO, or change the existing LAN authentication policy.
+
+## Visual language: Pharmacy App parity
+
+The desktop now uses the Pharmacy Enterprise tokens (`Pharmacy-App/ui_theme.py`) so both products read as one family:
+
+- Palette: canvas `#F3F3F3` (`#202020` dark), cards `#FFFFFF` (`#2C2C2C`), ink `#1B1B1B` (`#F2F2F2`), muted `#616161` (`#A9A9A9`), border `#E0E0E0` (`#454545`), accent `#0D9488` (`#14B8A6`) and the shared brand header `#0B3B39`.
+- Status pills reuse the pharmacy success/warning/danger/info pairs (foreground plus tinted background) in the queue grid.
+- Tables follow the pharmacy grid: 42px muted header, 44px rows, `#F7F7F7` alternating rows, `#DCEAF7` selection with ink text.
+- Typography resolves the Arabic-first stack (Cairo, Tajawal, Noto Sans Arabic, Dubai, Segoe UI Variable, Segoe UI, Tahoma) and falls back to the bundled IBM Plex files, so Arabic glyphs render correctly if the app is later localized.
+- Inputs sit in rounded frames with the Fluent focus ring; containers inside cards inherit the card surface instead of the canvas colour.
+
+The desktop copy remains English and left-to-right. Only the visual language follows the pharmacy app; Arabic RTL localization is a separate change.

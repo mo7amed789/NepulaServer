@@ -18,7 +18,7 @@ internal sealed class MediaThumbnail : Control
     {
         _clients = clients;
         DoubleBuffered = true;
-        BackColor = DesktopTheme.Background;
+        BackColor = DesktopTheme.Surface;
         ForeColor = DesktopTheme.Muted;
         AccessibleName = "Media thumbnail";
         Size = new Size(256, 144);

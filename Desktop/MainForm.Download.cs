@@ -43,7 +43,9 @@ internal sealed partial class MainForm
         stack.Margin = new Padding(0, 0, 16, 0);
         var source = Card("Add your link");
         _url.AccessibleName = "Media URL";
-        source.Controls.Add(_url);
+        _url.Dock = DockStyle.Fill;
+        _url.Margin = new Padding(0);
+        source.Controls.Add(new EnterpriseFieldFrame(_url) { Dock = DockStyle.Top, Height = 46, Margin = new Padding(0, 2, 0, 14) });
         _url.Font = EnterpriseFonts.Create(9, mono: true);
         _mediaThumbnail = new MediaThumbnail(_services.GetRequiredService<IHttpClientFactory>());
         _url.TextChanged += async (_, _) =>
@@ -118,7 +120,10 @@ internal sealed partial class MainForm
         var summary = Card("Summary");
         summary.Controls.Add(_downloadSummary);
         summary.Controls.Add(Label("Save to", 9, true));
-        summary.Controls.Add(new TextBox { Text = _storage.DownloadsPath, ReadOnly = true, Dock = DockStyle.Top, Font = EnterpriseFonts.Create(8, mono: true), Margin = new Padding(0, 0, 0, 16) });
+        var savePath = Label(_storage.DownloadsPath, 8);
+        savePath.AutoSize = false; savePath.AutoEllipsis = true; savePath.Dock = DockStyle.Fill;
+        savePath.TextAlign = ContentAlignment.MiddleLeft; savePath.ForeColor = Muted;
+        summary.Controls.Add(new EnterpriseFieldFrame(savePath) { Dock = DockStyle.Top, Height = 38, Margin = new Padding(0, 0, 0, 14) });
         summary.Controls.Add(_downloadButton);
         _downloadButton.Dock = DockStyle.Top;
         var enqueue = Button("Add to queue", () => { });

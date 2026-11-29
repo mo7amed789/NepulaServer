@@ -21,7 +21,7 @@ internal sealed partial class MainForm
     private readonly Label _engineInfo = Label("Checking media engine…");
     private readonly Label _networkInfo = Label("Checking network…");
     private readonly Label _deviceInfo = Label("No connected devices.");
-    private readonly PictureBox _pairingQr = new() { Size = new Size(210, 210), SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White };
+    private readonly PictureBox _pairingQr = new() { Size = new Size(210, 210), SizeMode = PictureBoxSizeMode.Zoom, BackColor = Surface };
     private readonly Label _cookieStatusLabel = Label("Checking YouTube cookies…");
 
     private Control BuildOverviewPage()
@@ -92,9 +92,11 @@ internal sealed partial class MainForm
         };
         behavior.Controls.Add(close); behavior.Controls.Add(notifications); behavior.Controls.Add(dark); behavior.Controls.Add(startup); stack.Controls.Add(behavior);
         var files = Card("Your files");
-        var folder = new TextBox { Text = _storage.DownloadsPath, ReadOnly = true, Dock = DockStyle.Top, AccessibleName = "Downloads folder" };
+        var folder = Label(_storage.DownloadsPath, 9);
+        folder.AutoSize = false; folder.AutoEllipsis = true; folder.Dock = DockStyle.Fill;
+        folder.TextAlign = ContentAlignment.MiddleLeft; folder.AccessibleName = "Downloads folder";
         files.Controls.Add(Label("Downloads are kept here. Use Save a copy on a completed download to choose another location."));
-        files.Controls.Add(folder);
+        files.Controls.Add(new EnterpriseFieldFrame(folder) { Dock = DockStyle.Top, Height = 40, Margin = new Padding(0, 0, 0, 12) });
         files.Controls.Add(Row(Button("Open downloads", () => TryAction(() => OpenFolder(_storage.DownloadsPath))), Button("Open logs", () => TryAction(() => OpenFolder(RuntimePaths.Logs)))));
         stack.Controls.Add(files);
         var cookiesCard = Card("YouTube & Authentication");
@@ -132,7 +134,7 @@ internal sealed partial class MainForm
             _cookieStatusLabel.Text = status.IsLoggedIn
                 ? $"✓ Active cookies found ({status.Count} cookies). YouTube session is authenticated."
                 : $"⚠ Cookies found ({status.Count} cookies), but no active Google sign-in detected.";
-            _cookieStatusLabel.ForeColor = status.IsLoggedIn ? Color.FromArgb(53, 208, 127) : Color.Orange;
+            _cookieStatusLabel.ForeColor = status.IsLoggedIn ? Success : Warning;
         }
         else
         {

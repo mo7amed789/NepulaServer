@@ -25,12 +25,12 @@ internal sealed partial class MainForm : Form
     private readonly NotifyIcon _tray;
     private readonly ContextMenuStrip _trayMenu = new();
     private ToolStripMenuItem _clipboardMenuItem = null!;
-    private readonly Panel _content = new() { Dock = DockStyle.Fill, Padding = new Padding(32, 24, 32, 16) };
+    private readonly Panel _content = new() { Dock = DockStyle.Fill, Padding = new Padding(32, 20, 32, 16) };
     private readonly Label _status = Label("Starting media engine…", 9);
-    private readonly Label _heading = Label("New download", 25, true);
+    private readonly Label _heading = Label("New download", 22, true);
     private readonly Label _breadcrumb = Label("Workspace / New download", 9);
     private readonly Label _sidebarStatus = Label("●  Engine starting", 9);
-    private readonly Label _subtitle = Label("Save video and audio to your computer.");
+    private readonly Label _subtitle = Label("Save video and audio to your computer.", 11);
     private readonly Dictionary<string, Control> _pages = new();
     private readonly Dictionary<string, Button> _navigation = new();
     private bool _explicitExit;
@@ -63,12 +63,12 @@ internal sealed partial class MainForm : Form
         var iconPath = Path.Combine(AppContext.BaseDirectory, "app.ico");
         Icon = File.Exists(iconPath) ? new Icon(iconPath) : SystemIcons.Application;
 
-        var sidebar = new Panel { Dock = DockStyle.Left, Width = 236, BackColor = Sidebar, Padding = new Padding(24, 30, 24, 22) };
+        var sidebar = new EnterpriseSidebar { Dock = DockStyle.Left, Width = 236, Padding = new Padding(24, 30, 24, 22) };
         var navigation = Stack();
         var brand = Label("↓  Tanzeel", 22, true);
-        brand.ForeColor = Color.White;
+        brand.ForeColor = OnHeader;
         var tagline = Label("Media Downloader\n\nWORKSPACE", 9);
-        tagline.ForeColor = Color.FromArgb(137, 164, 186);
+        tagline.ForeColor = OnHeaderMuted;
         tagline.Margin = new Padding(0, 0, 0, 36);
         navigation.Controls.Add(brand);
         navigation.Controls.Add(tagline);
@@ -82,21 +82,23 @@ internal sealed partial class MainForm : Form
             button.MinimumSize = new Size(188, 48);
             button.Margin = new Padding(0, 0, 0, 8);
             button.FlatAppearance.BorderSize = 0;
-            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(20, 20, 20);
+            button.BackColor = Sidebar;
+            button.ForeColor = OnHeader;
+            button.Tag = "nav";
             _navigation[name] = button;
             navigation.Controls.Add(button);
         }
         sidebar.Controls.Add(navigation);
-        var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 150, WrapContents = false, FlowDirection = FlowDirection.TopDown };
+        var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 150, WrapContents = false, FlowDirection = FlowDirection.TopDown, BackColor = Sidebar };
         var shortcutHint = Label("Ctrl+N  New · Ctrl+J  Queue", 8);
-        shortcutHint.ForeColor = Color.FromArgb(180, 195, 210); footer.Controls.Add(shortcutHint);
-        _sidebarStatus.ForeColor = Color.FromArgb(180, 195, 210);
+        shortcutHint.ForeColor = OnHeaderMuted; footer.Controls.Add(shortcutHint);
+        _sidebarStatus.ForeColor = OnHeaderMuted;
         footer.Controls.Add(_sidebarStatus);
         var folder = Button("Open downloads", () => TryAction(() => OpenFolder(_storage.DownloadsPath)));
-        folder.BackColor = Sidebar; folder.ForeColor = Color.White; folder.FlatAppearance.BorderColor = Color.FromArgb(65, 84, 104);
+        folder.BackColor = Sidebar; folder.ForeColor = OnHeader; folder.Tag = "nav"; folder.FlatAppearance.BorderColor = Blend(Sidebar, Color.White, 0.32);
         footer.Controls.Add(folder);
         var exit = Button("Exit Tanzeel", RequestExit);
-        exit.BackColor = Sidebar; exit.ForeColor = Color.FromArgb(180, 195, 210); exit.FlatAppearance.BorderSize = 0;
+        exit.BackColor = Sidebar; exit.ForeColor = OnHeaderMuted; exit.Tag = "nav"; exit.FlatAppearance.BorderSize = 0;
         footer.Controls.Add(exit);
         sidebar.Controls.Add(footer);
 
@@ -154,28 +156,30 @@ internal sealed partial class MainForm : Form
         ResumeLayout(true);
     }
 
-    private void ApplyThemeToControls(Control root, bool inSidebar = false)
+    private void ApplyThemeToControls(Control root, bool inSidebar = false, bool inCard = false)
     {
         BackColor = DesktopTheme.Background;
         ForeColor = DesktopTheme.Ink;
         foreach (Control control in root.Controls)
         {
-            var childSidebar = inSidebar || (control is Panel && control.Dock == DockStyle.Left && control.Width <= 240);
+            var childSidebar = inSidebar || control is EnterpriseSidebar || (control is Panel && control.Dock == DockStyle.Left && control.Width <= 240);
+            var childCard = inCard || control is EnterpriseCard;
+            var filler = childSidebar ? DesktopTheme.Sidebar : childCard ? DesktopTheme.Surface : DesktopTheme.Background;
             if (control is EnterpriseCard)
                 control.BackColor = DesktopTheme.Surface;
             else if (control is Panel or TableLayoutPanel or FlowLayoutPanel)
-                control.BackColor = childSidebar ? DesktopTheme.Sidebar : DesktopTheme.Background;
+                control.BackColor = filler;
             if (control is Label label)
-                label.ForeColor = childSidebar ? (label.Text.Contains("Tanzeel", StringComparison.OrdinalIgnoreCase) ? Color.White : Color.FromArgb(181, 199, 216)) : DesktopTheme.Ink;
-            if (control is TextBox textBox) { textBox.BorderStyle = BorderStyle.None; textBox.BackColor = DesktopTheme.Surface; textBox.ForeColor = DesktopTheme.Ink; }
-            if (control is ComboBox comboBox) { comboBox.BackColor = DesktopTheme.Surface; comboBox.ForeColor = DesktopTheme.Ink; }
-            if (control is NumericUpDown numericUpDown) { numericUpDown.BorderStyle = BorderStyle.None; numericUpDown.BackColor = DesktopTheme.Surface; numericUpDown.ForeColor = DesktopTheme.Ink; }
+                label.ForeColor = childSidebar ? (label.Text.Contains("Tanzeel", StringComparison.OrdinalIgnoreCase) ? DesktopTheme.OnHeader : DesktopTheme.OnHeaderMuted) : DesktopTheme.Ink;
+            if (control is TextBox textBox) { textBox.BorderStyle = BorderStyle.None; textBox.BackColor = DesktopTheme.InputFill; textBox.ForeColor = DesktopTheme.Ink; }
+            if (control is ComboBox comboBox) { comboBox.BackColor = DesktopTheme.InputFill; comboBox.ForeColor = DesktopTheme.Ink; }
+            if (control is NumericUpDown numericUpDown) { numericUpDown.BorderStyle = BorderStyle.None; numericUpDown.BackColor = DesktopTheme.InputFill; numericUpDown.ForeColor = DesktopTheme.Ink; }
             if (control is PictureBox pictureBox) { pictureBox.BackColor = DesktopTheme.Surface; }
             if (control is Button button)
             {
-                if (childSidebar) { button.BackColor = DesktopTheme.Sidebar; button.ForeColor = Color.FromArgb(181, 199, 216); button.FlatAppearance.BorderColor = Color.FromArgb(65, 84, 104); }
-                else if (button.Tag is "primary") { button.BackColor = DesktopTheme.Accent; button.ForeColor = DesktopTheme.Background == Color.Black ? Color.FromArgb(24, 24, 18) : Color.White; button.FlatAppearance.BorderColor = DesktopTheme.Accent; }
-                else if (button.Tag is "danger") { button.BackColor = DesktopTheme.Surface; button.ForeColor = Color.Firebrick; button.FlatAppearance.BorderColor = Color.FromArgb(230, 150, 150); }
+                if (childSidebar) { button.BackColor = DesktopTheme.Sidebar; button.ForeColor = DesktopTheme.OnHeaderMuted; button.FlatAppearance.BorderColor = DesktopTheme.Blend(DesktopTheme.Sidebar, Color.White, 0.32); }
+                else if (button.Tag is "primary") { button.BackColor = DesktopTheme.Accent; button.ForeColor = Color.White; button.FlatAppearance.BorderColor = DesktopTheme.Accent; }
+                else if (button.Tag is "danger") { button.BackColor = DesktopTheme.Surface; button.ForeColor = DesktopTheme.Danger; button.FlatAppearance.BorderColor = DesktopTheme.DangerBg; }
                 else { button.BackColor = DesktopTheme.Surface; button.ForeColor = DesktopTheme.Ink; button.FlatAppearance.BorderColor = DesktopTheme.Border; }
             }
             if (control is DataGridView grid)
@@ -184,17 +188,21 @@ internal sealed partial class MainForm : Form
                 grid.ColumnHeadersDefaultCellStyle.BackColor = DesktopTheme.Background;
                 grid.ColumnHeadersDefaultCellStyle.ForeColor = DesktopTheme.Muted;
                 grid.DefaultCellStyle.ForeColor = DesktopTheme.Ink;
-                grid.DefaultCellStyle.SelectionBackColor = DesktopTheme.Accent;
-                grid.DefaultCellStyle.SelectionForeColor = Color.White;
+                grid.DefaultCellStyle.BackColor = DesktopTheme.Surface;
+                grid.DefaultCellStyle.SelectionBackColor = DesktopTheme.Selection;
+                grid.DefaultCellStyle.SelectionForeColor = DesktopTheme.Ink;
+                grid.AlternatingRowsDefaultCellStyle.BackColor = DesktopTheme.RowAlt;
+                grid.AlternatingRowsDefaultCellStyle.SelectionBackColor = DesktopTheme.Selection;
+                grid.AlternatingRowsDefaultCellStyle.SelectionForeColor = DesktopTheme.Ink;
             }
-            ApplyThemeToControls(control, childSidebar);
+            ApplyThemeToControls(control, childSidebar, childCard);
         }
         foreach (var (key, button) in _navigation)
         {
             var active = key == _page;
-            button.BackColor = active ? (DesktopTheme.Background == Color.Black ? Color.FromArgb(20, 20, 20) : Color.FromArgb(22, 35, 58)) : DesktopTheme.Sidebar;
-            button.ForeColor = Color.White;
-            button.Tag = active ? "nav-active" : null;
+            button.BackColor = active ? DesktopTheme.NavActive : DesktopTheme.Sidebar;
+            button.ForeColor = DesktopTheme.OnHeader;
+            button.Tag = active ? "nav-active" : "nav";
             button.Invalidate();
         }
     }
@@ -206,9 +214,9 @@ internal sealed partial class MainForm : Form
         _pages[name].BringToFront();
         foreach (var (key, button) in _navigation)
         {
-            button.BackColor = key == name ? (DesktopTheme.Background == Color.Black ? Color.FromArgb(20, 20, 20) : Color.FromArgb(22, 35, 58)) : Sidebar;
-            button.ForeColor = key == name ? Color.White : Color.FromArgb(181, 199, 216);
-            button.Tag = key == name ? "nav-active" : null;
+            button.BackColor = key == name ? NavActive : Sidebar;
+            button.ForeColor = OnHeader;
+            button.Tag = key == name ? "nav-active" : "nav";
             button.Invalidate();
         }
         _heading.Text = name;

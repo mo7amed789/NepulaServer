@@ -15,7 +15,7 @@ internal sealed partial class MainForm
     private readonly ComboBox _queueFilter = Choices("All downloads", "Active", "Completed", "Failed / canceled");
     private readonly TextBox _queueSearch = new() { PlaceholderText = "Search title or URL…", Width = 260 };
     private readonly Label _queueSummary = Label("No downloads yet", 11, true);
-    private readonly TextBox _jobDetails = new() { Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, BackColor = System.Drawing.Color.White, ScrollBars = ScrollBars.Vertical };
+    private readonly TextBox _jobDetails = new() { Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, BackColor = DesktopTheme.InputFill, ScrollBars = ScrollBars.Vertical };
     private readonly Label _emptyQueue = Label("Your downloads will appear here.\nChoose New download to add your first link.", 12);
     private List<QueueRow> _queueRows = new();
     // History is only re-read from SQLite when the store revision changes;
@@ -43,17 +43,18 @@ internal sealed partial class MainForm
         var clearHistory = Button("Delete history", () => { });
         clearHistory.Tag = "danger";
         clearHistory.Click += async (_, _) => await BusyAsync(clearHistory, ClearDownloadHistoryAsync);
-        clearHistory.ForeColor = Color.Firebrick;
-        clearHistory.FlatAppearance.BorderColor = Color.FromArgb(230, 190, 190);
-        layout.Controls.Add(Row(_queueFilter, _queueSearch, Button("Refresh", async () => await RefreshAsync()), clearHistory));
+        clearHistory.ForeColor = Danger;
+        clearHistory.FlatAppearance.BorderColor = DangerBg;
+        _queueSearch.Width = 260;
+        layout.Controls.Add(Row(_queueFilter, new EnterpriseFieldFrame(_queueSearch) { Width = 280, Height = 40, Margin = new Padding(0, 0, 10, 0) }, Button("Refresh", async () => await RefreshAsync()), clearHistory));
         layout.Controls.Add(_queueSummary);
-        var gridPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
+        var gridPanel = new Panel { Dock = DockStyle.Fill, BackColor = Surface };
         gridPanel.Controls.Add(_queueGrid);
         _emptyQueue.Dock = DockStyle.Fill; _emptyQueue.TextAlign = ContentAlignment.MiddleCenter;
         _emptyQueue.AutoSize = false; _emptyQueue.ForeColor = Muted;
         gridPanel.Controls.Add(_emptyQueue);
         layout.Controls.Add(gridPanel);
-        var details = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(12) };
+        var details = new Panel { Dock = DockStyle.Fill, BackColor = Surface, Padding = new Padding(12) };
         _selectedThumbnail = new MediaThumbnail(_services.GetRequiredService<IHttpClientFactory>()) { Dock = DockStyle.Left, Width = 150 };
         var cancel = Button("Cancel", () => { });
         cancel.Click += async (_, _) => await BusyAsync(cancel, async () =>
@@ -173,7 +174,7 @@ internal sealed partial class MainForm
             gridRow.Tag = row;
             gridRow.Cells[0].ToolTipText = row.Snapshot.Url;
             gridRow.Cells[5].ToolTipText = row.Snapshot.CreatedAt.ToLocalTime().ToString("f");
-            gridRow.Cells[1].Style.ForeColor = row.State switch { "COMPLETED" => Accent, "FAILED" => Color.Firebrick, _ => Ink };
+            gridRow.Cells[1].Style.ForeColor = row.State switch { "COMPLETED" => Success, "FAILED" => Danger, "QUEUED" or "CANCELED" => Muted, _ => Info };
         }
         _emptyQueue.Visible = rows.Count == 0;
         _emptyQueue.Text = _queueRows.Count == 0 ? "Your downloads will appear here.\nChoose New download to add your first link." : "No downloads match this filter.";
@@ -243,12 +244,13 @@ internal sealed partial class MainForm
         var row = _queueGrid.Rows[e.RowIndex].Tag as QueueRow;
         if (row is null) return;
         e.PaintBackground(e.ClipBounds, true);
-        var color = row.State switch { "COMPLETED" => Color.FromArgb(5, 150, 105), "FAILED" => Color.FromArgb(220, 38, 38), "QUEUED" or "CANCELED" => Muted, _ => Color.FromArgb(37, 99, 235) };
+        var kind = row.State switch { "COMPLETED" => "success", "FAILED" => "danger", "QUEUED" or "CANCELED" => "muted", _ => "info" };
+        var (color, tintColor) = Status(kind);
         if (e.ColumnIndex == 1)
         {
             var bounds = Rectangle.Inflate(e.CellBounds, -7, -17);
-            using var path = EnterpriseCard.Rounded(bounds, 9);
-            using var tint = new SolidBrush(Color.FromArgb(235 + color.R / 13, 235 + color.G / 13, 235 + color.B / 13));
+            using var path = EnterpriseCard.Rounded(bounds, Math.Max(6, bounds.Height / 2));
+            using var tint = new SolidBrush(tintColor);
             e.Graphics!.FillPath(tint, path);
             TextRenderer.DrawText(e.Graphics, row.State.Replace('_', ' '), e.CellStyle!.Font, bounds, color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         }
@@ -256,7 +258,8 @@ internal sealed partial class MainForm
         {
             double.TryParse(row.Progress.TrimEnd('%'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var progress);
             var bounds = new Rectangle(e.CellBounds.X + 8, e.CellBounds.Y + 20, Math.Max(8, e.CellBounds.Width - 16), 5);
-            e.Graphics!.FillRectangle(Brushes.Gainsboro, bounds);
+            using var track = new SolidBrush(DesktopTheme.IsDark ? Color.FromArgb(0x45, 0x45, 0x45) : Color.FromArgb(0xE6, 0xE6, 0xE6));
+            e.Graphics!.FillRectangle(track, bounds);
             using var fill = new SolidBrush(color);
             e.Graphics.FillRectangle(fill, bounds.X, bounds.Y, (float)(bounds.Width * Math.Clamp(progress, 0, 100) / 100), bounds.Height);
             TextRenderer.DrawText(e.Graphics, row.Progress, e.CellStyle!.Font, new Rectangle(bounds.X, bounds.Bottom + 3, bounds.Width, 22), Ink, TextFormatFlags.HorizontalCenter);

@@ -3,34 +3,93 @@ using System.Windows.Forms;
 
 namespace NebulaServer.Desktop;
 
+/// <summary>
+/// Pharmacy Enterprise visual language, ported to WinForms: Windows 11 Fluent
+/// surfaces, Arabic-first typography, teal accent, flat cards and status pills.
+/// Palette values are the same hex tokens the pharmacy app uses so both
+/// products read as one family.
+/// </summary>
 internal static class DesktopTheme
 {
-    // TOP Game esports theme: warm neutrals, action orange, no red.
-    public static Color Background { get; private set; } = Color.FromArgb(247, 244, 242);
+    public const int CardRadius = 12;
+    public const int ControlRadius = 8;
+    public const int FieldHeight = 40;
+
+    public static bool IsDark { get; private set; }
+
+    public static Color Background { get; private set; } = Color.FromArgb(0xF3, 0xF3, 0xF3);
     public static Color Surface { get; private set; } = Color.White;
-    public static Color Ink { get; private set; } = Color.FromArgb(26, 20, 17);
-    public static Color Muted { get; private set; } = Color.FromArgb(125, 116, 108);
-    public static Color Accent { get; private set; } = Color.FromArgb(231, 85, 3);
-    public static Color Sidebar { get; private set; } = Color.FromArgb(24, 19, 16);
-    public static Color Border { get; private set; } = Color.FromArgb(232, 222, 214);
+    public static Color Ink { get; private set; } = Color.FromArgb(0x1B, 0x1B, 0x1B);
+    public static Color Muted { get; private set; } = Color.FromArgb(0x61, 0x61, 0x61);
+    public static Color Accent { get; private set; } = Color.FromArgb(0x0D, 0x94, 0x88);
+    public static Color AccentHover { get; private set; } = Color.FromArgb(0x14, 0xB8, 0xA6);
+    public static Color Sidebar { get; private set; } = Color.FromArgb(0x0B, 0x3B, 0x39);
+    public static Color SidebarBottom { get; private set; } = Color.FromArgb(0x08, 0x2B, 0x2A);
+    public static Color Border { get; private set; } = Color.FromArgb(0xE0, 0xE0, 0xE0);
+    public static Color RowAlt { get; private set; } = Color.FromArgb(0xF7, 0xF7, 0xF7);
+    public static Color Selection { get; private set; } = Color.FromArgb(0xDC, 0xEA, 0xF7);
+    public static Color InputFill { get; private set; } = Color.White;
+
+    public static Color Success { get; private set; } = Color.FromArgb(0x05, 0x96, 0x69);
+    public static Color SuccessBg { get; private set; } = Color.FromArgb(0xD1, 0xFA, 0xE5);
+    public static Color Warning { get; private set; } = Color.FromArgb(0xD9, 0x77, 0x06);
+    public static Color WarningBg { get; private set; } = Color.FromArgb(0xFE, 0xF3, 0xC7);
+    public static Color Danger { get; private set; } = Color.FromArgb(0xDC, 0x26, 0x26);
+    public static Color DangerBg { get; private set; } = Color.FromArgb(0xFE, 0xE2, 0xE2);
+    public static Color Info { get; private set; } = Color.FromArgb(0x25, 0x63, 0xEB);
+    public static Color InfoBg { get; private set; } = Color.FromArgb(0xDB, 0xEA, 0xFE);
+
+    /// <summary>Brand-navy sidebar used by the pharmacy app's header bar.</summary>
+    public static Color OnHeader => Color.White;
+    public static Color OnHeaderMuted => Blend(Sidebar, Color.White, 0.62);
+    public static Color NavActive => Blend(Sidebar, Color.White, 0.14);
+    public static Color NavHover => Blend(Sidebar, Color.White, 0.08);
 
     public static void Apply(bool dark)
     {
-        // Dark mode is intentionally true black rather than blue-gray. Keep
-        // surfaces just above black so cards remain distinguishable without
-        // allowing Windows' theme colors to leak into the app.
-        Background = dark ? Color.Black : Color.FromArgb(247, 244, 242);
-        // Keep control BackColor values opaque: WinForms rejects alpha colors
-        // on standard TextBox/ComboBox/Panel controls. The actual glass layer
-        // is provided by the Windows DWM backdrop and custom rounded painting.
-        Surface = dark ? Color.FromArgb(21, 18, 16) : Color.White;
-        Ink = dark ? Color.FromArgb(247, 244, 242) : Color.FromArgb(26, 20, 17);
-        Muted = dark ? Color.FromArgb(184, 174, 166) : Color.FromArgb(125, 116, 108);
-        // TOP Game action orange (#E75503): the single action color of the
-        // design language, paired with a near-black label for contrast.
-        Accent = Color.FromArgb(231, 85, 3);
-        Sidebar = dark ? Color.FromArgb(11, 9, 8) : Color.FromArgb(24, 19, 16);
-        Border = dark ? Color.FromArgb(58, 48, 40) : Color.FromArgb(232, 222, 214);
+        IsDark = dark;
+        Background = dark ? Color.FromArgb(0x20, 0x20, 0x20) : Color.FromArgb(0xF3, 0xF3, 0xF3);
+        // BackColor values must stay opaque: WinForms rejects alpha on the
+        // standard TextBox/ComboBox/Panel controls.
+        Surface = dark ? Color.FromArgb(0x2C, 0x2C, 0x2C) : Color.White;
+        Ink = dark ? Color.FromArgb(0xF2, 0xF2, 0xF2) : Color.FromArgb(0x1B, 0x1B, 0x1B);
+        Muted = dark ? Color.FromArgb(0xA9, 0xA9, 0xA9) : Color.FromArgb(0x61, 0x61, 0x61);
+        Accent = dark ? Color.FromArgb(0x14, 0xB8, 0xA6) : Color.FromArgb(0x0D, 0x94, 0x88);
+        AccentHover = dark ? Color.FromArgb(0x2D, 0xD4, 0xBF) : Color.FromArgb(0x14, 0xB8, 0xA6);
+        // The branded header keeps the pharmacy teal in both themes.
+        Sidebar = Color.FromArgb(0x0B, 0x3B, 0x39);
+        SidebarBottom = Color.FromArgb(0x08, 0x2B, 0x2A);
+        Border = dark ? Color.FromArgb(0x45, 0x45, 0x45) : Color.FromArgb(0xE0, 0xE0, 0xE0);
+        RowAlt = dark ? Color.FromArgb(0x32, 0x32, 0x32) : Color.FromArgb(0xF7, 0xF7, 0xF7);
+        Selection = dark ? Color.FromArgb(0x3B, 0x4C, 0x5E) : Color.FromArgb(0xDC, 0xEA, 0xF7);
+        InputFill = dark ? Color.FromArgb(0x3A, 0x3A, 0x3A) : Color.White;
+        Success = dark ? Color.FromArgb(0x34, 0xD3, 0x99) : Color.FromArgb(0x05, 0x96, 0x69);
+        SuccessBg = dark ? Color.FromArgb(0x05, 0x2E, 0x22) : Color.FromArgb(0xD1, 0xFA, 0xE5);
+        Warning = dark ? Color.FromArgb(0xFB, 0xBF, 0x24) : Color.FromArgb(0xD9, 0x77, 0x06);
+        WarningBg = dark ? Color.FromArgb(0x3B, 0x2A, 0x05) : Color.FromArgb(0xFE, 0xF3, 0xC7);
+        Danger = dark ? Color.FromArgb(0xF8, 0x71, 0x71) : Color.FromArgb(0xDC, 0x26, 0x26);
+        DangerBg = dark ? Color.FromArgb(0x3F, 0x0D, 0x0D) : Color.FromArgb(0xFE, 0xE2, 0xE2);
+        Info = dark ? Color.FromArgb(0x60, 0xA5, 0xFA) : Color.FromArgb(0x25, 0x63, 0xEB);
+        InfoBg = dark ? Color.FromArgb(0x0B, 0x1E, 0x3D) : Color.FromArgb(0xDB, 0xEA, 0xFE);
+    }
+
+    /// <summary>Foreground/background pair for a status pill.</summary>
+    public static (Color Fore, Color Back) Status(string kind) => kind switch
+    {
+        "success" => (Success, SuccessBg),
+        "warning" => (Warning, WarningBg),
+        "danger" => (Danger, DangerBg),
+        "muted" => (Muted, RowAlt),
+        _ => (Info, InfoBg)
+    };
+
+    public static Color Blend(Color from, Color to, double ratio)
+    {
+        var t = Math.Clamp(ratio, 0, 1);
+        return Color.FromArgb(
+            (int)Math.Round(from.R + (to.R - from.R) * t),
+            (int)Math.Round(from.G + (to.G - from.G) * t),
+            (int)Math.Round(from.B + (to.B - from.B) * t));
     }
 
     public static Label Label(string text, float size = 10, bool bold = false) => new()
@@ -45,14 +104,14 @@ internal static class DesktopTheme
         var button = new EnterpriseButton
         {
             Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(104, 38), Padding = new Padding(12, 5, 12, 5),
+            MinimumSize = new Size(104, 40), Padding = new Padding(14, 5, 14, 5),
             FlatStyle = FlatStyle.Flat, BackColor = primary ? Accent : Surface,
-            ForeColor = primary ? Color.FromArgb(26, 14, 6) : Ink, Cursor = Cursors.Hand,
+            ForeColor = primary ? Color.White : Ink, Cursor = Cursors.Hand,
             Margin = new Padding(0, 0, 10, 0), UseVisualStyleBackColor = false,
             Tag = primary ? "primary" : null
         };
+        button.FlatAppearance.BorderSize = 1;
         button.FlatAppearance.BorderColor = primary ? Accent : Border;
-        button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(0, 99, 94) : Background;
         button.Click += (_, _) => click();
         return button;
     }
@@ -66,8 +125,11 @@ internal static class DesktopTheme
 
     public static TableLayoutPanel Stack()
     {
-        var stack = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 1, Padding = new Padding(0), Margin = new Padding(0) };
+        var stack = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1, Padding = new Padding(0), Margin = new Padding(0)
+        };
         stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         return stack;
     }
@@ -77,7 +139,7 @@ internal static class DesktopTheme
         var card = new EnterpriseCard { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, RowCount = 0, GrowStyle = TableLayoutPanelGrowStyle.AddRows };
         card.BackColor = Surface;
         card.Padding = new Padding(20);
-        card.Margin = new Padding(0, 0, 0, 18);
+        card.Margin = new Padding(0, 0, 0, 16);
         card.ControlAdded += (_, _) =>
         {
             while (card.RowStyles.Count < card.Controls.Count)
@@ -101,10 +163,10 @@ internal static class DesktopTheme
         field.Width = width;
         field.Margin = new Padding(0, 0, 16, 10);
         field.Controls.Add(Label(label, 9, true));
-        input.Width = width;
-        input.Dock = DockStyle.Top;
+        var frame = new EnterpriseFieldFrame(input) { Dock = DockStyle.Top, Width = width, Height = FieldHeight };
+        input.Dock = DockStyle.Fill;
         input.AccessibleName = label;
-        field.Controls.Add(input);
+        field.Controls.Add(frame);
         return field;
     }
 
@@ -124,15 +186,20 @@ internal static class DesktopTheme
             AllowUserToAddRows = false, AllowUserToDeleteRows = false, ReadOnly = true,
             MultiSelect = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
             RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-            EnableHeadersVisualStyles = false, ColumnHeadersHeight = 40,
+            EnableHeadersVisualStyles = false, ColumnHeadersHeight = 42,
             CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
             GridColor = Border, AutoGenerateColumns = false
         };
         grid.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
-        { BackColor = Background, ForeColor = Muted, Font = EnterpriseFonts.Create(9, true), Padding = new Padding(6) };
+        { BackColor = Background, ForeColor = Muted, Font = EnterpriseFonts.Create(9, true), Padding = new Padding(10, 0, 10, 0) };
         grid.DefaultCellStyle = new DataGridViewCellStyle
-        { ForeColor = Ink, SelectionBackColor = Color.FromArgb(221, 241, 238), SelectionForeColor = Ink, Padding = new Padding(6) };
-        grid.RowTemplate.Height = 42;
+        {
+            ForeColor = Ink, BackColor = Surface, SelectionBackColor = Selection, SelectionForeColor = Ink,
+            Padding = new Padding(10, 0, 10, 0), Font = EnterpriseFonts.Create(10)
+        };
+        grid.AlternatingRowsDefaultCellStyle = new DataGridViewCellStyle
+        { BackColor = RowAlt, SelectionBackColor = Selection, SelectionForeColor = Ink, Padding = new Padding(10, 0, 10, 0) };
+        grid.RowTemplate.Height = 44;
         foreach (var (name, header, weight) in columns)
             grid.Columns.Add(new DataGridViewTextBoxColumn { Name = name, HeaderText = header, FillWeight = weight, SortMode = DataGridViewColumnSortMode.NotSortable });
         return grid;

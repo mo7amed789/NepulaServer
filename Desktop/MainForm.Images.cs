@@ -10,11 +10,11 @@ namespace NebulaServer.Desktop;
 internal sealed partial class MainForm
 {
     private readonly TextBox _imageUrl = new() { PlaceholderText = "Paste a page or direct image link…", Dock = DockStyle.Top, AccessibleName = "Image source URL" };
-    private readonly FlowLayoutPanel _imageGallery = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.White, Padding = new Padding(12) };
+    private readonly FlowLayoutPanel _imageGallery = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Surface, Padding = new Padding(12) };
     private readonly HashSet<ImageCandidate> _selectedImages = new();
     private ImageCandidate? _focusedImage;
     private readonly Label _imageMetadata = Label("Select an image to see its details.", 9);
-    private readonly PictureBox _imagePreview = new() { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White };
+    private readonly PictureBox _imagePreview = new() { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Surface };
     private readonly Label _imageStatus = Label("Enter a link to find images. Check the images you want to save.", 9);
     private CancellationTokenSource? _imageOperation;
     private string? _analyzedSource;
@@ -117,7 +117,7 @@ internal sealed partial class MainForm
         var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
         split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
         split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
-        var previewPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(16) };
+        var previewPanel = new Panel { Dock = DockStyle.Fill, BackColor = Surface, Padding = new Padding(16) };
         _imageMetadata.Dock = DockStyle.Bottom; _imageMetadata.AutoSize = false; _imageMetadata.Height = 120;
         previewPanel.Controls.Add(_imagePreview); previewPanel.Controls.Add(_imageMetadata);
         split.Controls.Add(_imageGallery, 0, 0); split.Controls.Add(previewPanel, 1, 0);

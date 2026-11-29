@@ -46,28 +46,26 @@ internal sealed partial class MainForm
         card.Controls.Add(serverLabel);
 
         card.Controls.Add(Label("Machine hash (for binding)", 9, true));
-        card.Controls.Add(new TextBox
+        card.Controls.Add(new EnterpriseFieldFrame(new TextBox
         {
             Text = license.MachineHash,
             ReadOnly = true,
-            Dock = DockStyle.Top,
+            Dock = DockStyle.Fill,
             Font = EnterpriseFonts.Create(8, mono: true),
-            Margin = new Padding(0, 0, 0, 12),
             AccessibleName = "Machine hash"
-        });
+        }) { Dock = DockStyle.Top, Height = 38, Margin = new Padding(0, 0, 0, 12) });
 
         card.Controls.Add(Label("License key", 9, true));
         _licenseKeyBox = new TextBox
         {
             PlaceholderText = "NBL-XXXX-XXXX-XXXX-XXXX",
-            Dock = DockStyle.Top,
+            Dock = DockStyle.Fill,
             Font = EnterpriseFonts.Create(9, mono: true),
-            Margin = new Padding(0, 0, 0, 12),
             AccessibleName = "License key"
         };
         if (!string.IsNullOrWhiteSpace(license.Binding?.LicenseKey))
             _licenseKeyBox.Text = license.Binding.LicenseKey;
-        card.Controls.Add(_licenseKeyBox);
+        card.Controls.Add(new EnterpriseFieldFrame(_licenseKeyBox) { Dock = DockStyle.Top, Height = 40, Margin = new Padding(0, 0, 0, 12) });
 
         _licenseActivateButton = Button("Activate license", () => { }, primary: true);
         _licenseActivateButton.Click += async (_, _) => await BusyAsync(_licenseActivateButton, async () =>
@@ -143,7 +141,7 @@ internal sealed partial class MainForm
             _licenseSettingsStatus.Text = isActivated
                 ? $"✓ Active ({LicenseService.Mask(currentKey)}{expiresText})"
                 : "✕ Not activated — downloads are disabled until activation";
-            _licenseSettingsStatus.ForeColor = isActivated ? Color.FromArgb(53, 208, 127) : Accent;
+            _licenseSettingsStatus.ForeColor = isActivated ? Success : Danger;
         }
 
         if (_licenseKeyBox != null && string.IsNullOrWhiteSpace(_licenseKeyBox.Text) && !string.IsNullOrWhiteSpace(currentKey))
@@ -202,7 +200,7 @@ internal sealed partial class MainForm
         layout.Controls.Add(keyBox);
 
         var errorLabel = Label(string.Empty, 9);
-        errorLabel.ForeColor = Color.Firebrick;
+        errorLabel.ForeColor = Danger;
         errorLabel.MaximumSize = new Size(460, 0);
         errorLabel.Visible = false;
         layout.Controls.Add(errorLabel);
