@@ -79,6 +79,8 @@ internal sealed partial class MainForm
         close.CheckedChanged += (_, _) => { _preferences.CloseToTray = close.Checked; SavePreferences(); };
         var notifications = new ToggleSwitch { Text = "Notify me when a download finishes or fails", Dock = DockStyle.Top, Width = 550, Checked = _preferences.NotifyOnCompletion, Margin = new Padding(0, 0, 0, 12) };
         notifications.CheckedChanged += (_, _) => { _preferences.NotifyOnCompletion = notifications.Checked; SavePreferences(); };
+        var clipboardAuto = new ToggleSwitch { Text = "Download copied media links automatically (clipboard monitoring)", Dock = DockStyle.Top, Width = 550, Checked = _preferences.ClipboardAutoDownloadEnabled, Margin = new Padding(0, 0, 0, 12) };
+        clipboardAuto.CheckedChanged += (_, _) => { SetClipboardAutoDownload(clipboardAuto.Checked); _clipboardMenuItem.Checked = clipboardAuto.Checked; };
         var dark = new ToggleSwitch { Text = "Use dark mode", Dock = DockStyle.Top, Width = 550, Checked = _preferences.DarkMode, Margin = new Padding(0, 0, 0, 12) };
         dark.CheckedChanged += (_, _) => { _preferences.DarkMode = dark.Checked; DesktopTheme.Apply(dark.Checked); ApplyThemeToControls(this); SavePreferences(); };
         var startup = new ToggleSwitch { Text = "Start in the background when Windows starts", Dock = DockStyle.Top, Width = 550, Checked = StartupHelper.IsStartupEnabled(), Margin = new Padding(0, 0, 0, 12) };
@@ -90,7 +92,7 @@ internal sealed partial class MainForm
                 MessageBox.Show(this, "Windows startup could not be updated.", "Tanzeel", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         };
-        behavior.Controls.Add(close); behavior.Controls.Add(notifications); behavior.Controls.Add(dark); behavior.Controls.Add(startup); stack.Controls.Add(behavior);
+        behavior.Controls.Add(close); behavior.Controls.Add(notifications); behavior.Controls.Add(clipboardAuto); behavior.Controls.Add(dark); behavior.Controls.Add(startup); stack.Controls.Add(behavior);
         var files = Card("Your files");
         var folder = Label(_storage.DownloadsPath, 9);
         folder.AutoSize = false; folder.AutoEllipsis = true; folder.Dock = DockStyle.Fill;

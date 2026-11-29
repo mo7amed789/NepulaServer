@@ -189,8 +189,23 @@ internal sealed partial class MainForm
         }
     }
 
+    // The set of quality labels that ship with the ComboBox definition (line 13).
+    // Any item NOT in this set was added dynamically by a preview fetch and must be
+    // removed before re-populating so the same label never appears twice.
+    private static readonly HashSet<string> _staticQualityItems = new(StringComparer.OrdinalIgnoreCase)
+        { "best", "2160", "1440", "1080", "1080p · 60 fps", "1080p · 50 fps",
+          "720", "720p · 60 fps", "720p · 50 fps", "480", "360" };
+
     private void PopulateQualityChips()
     {
+        // Remove any dynamically-added quality items left over from a previous preview
+        // load so the same label is never added to the ComboBox more than once.
+        for (int i = _quality.Items.Count - 1; i >= 0; i--)
+        {
+            if (!_staticQualityItems.Contains(_quality.Items[i]?.ToString() ?? string.Empty))
+                _quality.Items.RemoveAt(i);
+        }
+
         foreach (Control old in _qualityChips.Controls.Cast<Control>().ToArray()) old.Dispose();
         var qualities = _previewData?.AvailableQualities.Where(q => q.Label != "audio").ToList();
         if (qualities is null || qualities.Count == 0) return;

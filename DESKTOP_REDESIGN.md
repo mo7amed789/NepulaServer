@@ -35,3 +35,26 @@ Run it with `python desktop-py/main.py` while the server is running; see
 `desktop-py/README.md` for the page-to-endpoint table, the render check
 (`desktop-py/tools/render_pages.py`) and current gaps (no tray icon, read-only
 license state).
+
+## Local licensing
+
+`appsettings.json` ships with `Licensing:BaseUrl` empty, so licensing is disabled
+until an install is pointed at a real NebulaLicensingServer. `Development` runs
+instead target a licensing server on the workstation:
+
+```bat
+set ASPNETCORE_ENVIRONMENT=Development
+dotnet run --project .            :: licensing -> http://localhost:5244
+```
+
+Run NebulaLicensingServer locally with SQLite (see its `docs/LOCAL_SETUP.md`),
+then activate once:
+
+```bat
+curl -X POST http://127.0.0.1:5000/api/setup/license ^
+  -H "Content-Type: application/json" -d "{\"licenseKey\":\"NBL-....\"}"
+```
+
+The activated key is stored in `%ProgramData%\Tanzeel\license-binding.json`, so
+later starts stay licensed even if the licensing server is offline (heartbeats
+resume when it returns).
