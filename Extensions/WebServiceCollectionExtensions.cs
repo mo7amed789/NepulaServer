@@ -15,23 +15,37 @@ public static class WebServiceCollectionExtensions
         var jwtSecret = builder.Configuration["Auth:JwtSecret"];
         if (string.IsNullOrWhiteSpace(jwtSecret))
         {
-            var secretPath = Path.Combine(RuntimePaths.Data, "jwt.secret");
+            // The signing secret is stored encrypted at rest (DPAPI on Windows).
+            // A legacy plaintext jwt.secret is migrated into the vault and then
+            // overwritten and deleted.
+            var secretPath = Path.Combine(RuntimePaths.Data, "jwt.secret.vault");
+            var legacyPath = Path.Combine(RuntimePaths.Data, "jwt.secret");
             try
             {
                 if (File.Exists(secretPath))
                 {
-                    jwtSecret = File.ReadAllText(secretPath).Trim();
+                    jwtSecret = SecretProtector.Unprotect(File.ReadAllText(secretPath));
                 }
+                else if (File.Exists(legacyPath))
+                {
+                    jwtSecret = File.ReadAllText(legacyPath).Trim();
+                    if (!string.IsNullOrWhiteSpace(jwtSecret))
+                    {
+                        File.WriteAllText(secretPath, SecretProtector.Protect(jwtSecret));
+                        SecretProtector.OverwriteAndDelete(legacyPath);
+                    }
+                }
+
                 if (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret.Length < 32)
                 {
                     jwtSecret = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48));
-                    File.WriteAllText(secretPath, jwtSecret);
+                    File.WriteAllText(secretPath, SecretProtector.Protect(jwtSecret));
                 }
             }
             catch (Exception ex)
             {
                 throw new InvalidOperationException(
-                    $"Unable to create or load the signing secret at '{secretPath}'. Configure Auth:JwtSecret securely or grant the application access to its data directory.", ex);
+                    $"Unable to create or load the signing secret vault at '{secretPath}'. Configure Auth:JwtSecret securely or grant the application access to its data directory.", ex);
             }
 
             builder.Configuration["Auth:JwtSecret"] = jwtSecret;

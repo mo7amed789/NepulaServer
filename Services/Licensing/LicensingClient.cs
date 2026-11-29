@@ -501,19 +501,40 @@ public sealed class LicensingClient : IDisposable
     public void Dispose() => _http.Dispose();
 }
 
-/// <summary>Small JSON store for the activation binding.</summary>
+/// <summary>
+/// Encrypted-at-rest store for the activation binding. The file holds the
+/// license key and machine hash, so it is sealed with DPAPI (Windows) or
+/// AES-GCM with a local key file. A legacy plaintext license-binding.json is
+/// migrated into the vault and then overwritten and deleted.
+/// </summary>
 internal static class LicenseBindingStore
 {
-    private static string Path_ => System.IO.Path.Combine(RuntimePaths.Data, "license-binding.json");
+    private static string Path_ => System.IO.Path.Combine(RuntimePaths.Data, "license-binding.json.vault");
+    private static string LegacyPath_ => System.IO.Path.Combine(RuntimePaths.Data, "license-binding.json");
 
     public static LicenseBinding? Load()
     {
         try
         {
-            if (!File.Exists(Path_))
+            if (File.Exists(Path_))
+            {
+                var json = SecretProtector.Unprotect(File.ReadAllText(Path_));
+                return string.IsNullOrWhiteSpace(json)
+                    ? null
+                    : JsonSerializer.Deserialize<LicenseBinding>(json);
+            }
+
+            if (!File.Exists(LegacyPath_))
                 return null;
 
-            return JsonSerializer.Deserialize<LicenseBinding>(File.ReadAllText(Path_));
+            var legacyJson = File.ReadAllText(LegacyPath_);
+            var binding = JsonSerializer.Deserialize<LicenseBinding>(legacyJson);
+            if (binding is not null)
+            {
+                Save(binding);
+                SecretProtector.OverwriteAndDelete(LegacyPath_);
+            }
+            return binding;
         }
         catch
         {
@@ -526,8 +547,8 @@ internal static class LicenseBindingStore
         try
         {
             Directory.CreateDirectory(RuntimePaths.Data);
-            File.WriteAllText(Path_,
-                JsonSerializer.Serialize(binding, new JsonSerializerOptions { WriteIndented = true }));
+            var json = JsonSerializer.Serialize(binding, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(Path_, SecretProtector.Protect(json));
         }
         catch
         {

@@ -21,9 +21,10 @@ public sealed class ServerStateFileService
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
 
+        // server.json carries the license key, so the whole file is sealed
+        // with DPAPI (Windows) or AES-GCM with a local key file.
         var json = JsonSerializer.Serialize(state, JsonOptions);
-
-        await File.WriteAllTextAsync(_filePath, json);
+        await File.WriteAllTextAsync(_filePath, SecretProtector.Protect(json));
     }
 
     public async Task<ServerState?> LoadAsync()
@@ -31,9 +32,41 @@ public sealed class ServerStateFileService
         if (!File.Exists(_filePath))
             return null;
 
-        var json = await File.ReadAllTextAsync(_filePath);
+        var text = await File.ReadAllTextAsync(_filePath);
 
-        return JsonSerializer.Deserialize<ServerState>(json);
+        if (SecretProtector.IsProtected(text))
+        {
+            var json = SecretProtector.Unprotect(text);
+            return string.IsNullOrWhiteSpace(json)
+                ? null
+                : JsonSerializer.Deserialize<ServerState>(json);
+        }
+
+        // Legacy plaintext file: read it, then rewrite it encrypted.
+        ServerState? state;
+        try
+        {
+            state = JsonSerializer.Deserialize<ServerState>(text);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        if (state is not null)
+        {
+            try
+            {
+                await SaveAsync(state);
+                SecretProtector.OverwriteAndDelete(_filePath);
+            }
+            catch (IOException)
+            {
+                // Rewriting is best effort; the plaintext value still loads.
+            }
+        }
+
+        return state;
     }
 
     public string FilePath => _filePath;

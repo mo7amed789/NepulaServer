@@ -38,3 +38,11 @@ NebulaMobileAndroid/local.properties
 .gradle/
 build/
 
+
+# Secret vaults and key material (never commit)
+*.vault
+datakey.bin
+jwt.secret
+license-binding.json
+server.json
+cookies.txt
