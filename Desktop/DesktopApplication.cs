@@ -48,4 +48,8 @@ public static class DesktopApplication
 
     public static void RequestShowWindow() => Volatile.Read(ref _showWindow)?.Invoke();
     public static void RequestOpenYouTubeLogin() => Volatile.Read(ref _openYouTubeLogin)?.Invoke();
+
+    /// <summary>True when the desktop UI thread is running and can host windows
+    /// (false in --headless mode, where the web layer must host them itself).</summary>
+    public static bool HasUiThread => Volatile.Read(ref _openYouTubeLogin) is not null;
 }

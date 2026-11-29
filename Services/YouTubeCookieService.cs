@@ -148,8 +148,9 @@ public static class YouTubeCookieService
         }
     }
 
-    public static void ShowLoginWindow(IWin32Window? owner, Action<bool, string>? onCompleted = null)
+    public static void ShowLoginWindow(IWin32Window? owner, Action<bool, string>? onCompleted = null, ApplicationContext? messageLoop = null)
     {
+        Log.Information("YouTube sign-in window: creating form (owner={Owner}, hostThread={Hosted})", owner != null, messageLoop != null);
         var form = new Form
         {
             Text = "YouTube Login & Auto-Cookie Sync — Tanzeel",
@@ -159,7 +160,11 @@ public static class YouTubeCookieService
             ShowIcon = true,
             FormBorderStyle = FormBorderStyle.Sizable,
             MinimizeBox = false,
-            MaximizeBox = true
+            MaximizeBox = true,
+            // Always visible on top while signing in — the window must never be
+            // lost behind other applications, and it stays open after success
+            // so the operator actually sees the confirmation.
+            TopMost = true
         };
 
         var statusStrip = new StatusStrip();
@@ -190,6 +195,10 @@ public static class YouTubeCookieService
                 await webView.EnsureCoreWebView2Async(env);
 
                 statusLabel.Text = "Navigate and sign in to YouTube. Once signed in, cookies will sync automatically.";
+                // Re-assert after WebView2 initialization as well.
+                form.TopMost = true;
+                form.Activate();
+                Log.Information("YouTube sign-in window: WebView2 environment created");
 
                 webView.NavigationCompleted += async (_, e) =>
                 {
@@ -222,12 +231,10 @@ public static class YouTubeCookieService
                             var saved = await SaveCookiesFromManagerAsync(manager);
                             if (saved)
                             {
-                                statusLabel.Text = "✓ YouTube cookies saved successfully! You can close this window.";
-                                await Task.Delay(1200);
-                                if (!form.IsDisposed)
-                                {
-                                    form.Close();
-                                }
+                                // Keep the window open: auto-closing 1.2s after
+                                // success made it vanish before the operator ever
+                                // saw it, which read as "nothing happened".
+                                statusLabel.Text = "✓ Signed in — YouTube cookies saved. You can close this window now.";
                                 onCompleted?.Invoke(true, "Cookies synced successfully.");
                             }
                         }
@@ -247,15 +254,37 @@ public static class YouTubeCookieService
 
         form.FormClosed += (_, _) =>
         {
+            Log.Information("YouTube sign-in window: FormClosed fired (completed={Completed})", completed);
             if (!completed)
             {
                 onCompleted?.Invoke(false, "Login window was closed before sign-in completed.");
             }
+
+            // When the window is hosted on its own STA thread (headless mode),
+            // closing it must also end that thread's message loop.
+            messageLoop?.ExitThread();
         };
 
         if (owner != null)
             form.Show(owner);
         else
             form.Show();
+
+        // Re-assert topmost AFTER the handle exists: the flag set in the
+        // constructor does not always survive to the final window style, and a
+        // non-topmost sign-in window ends up behind the operator's maximized
+        // browser, which reads as "no window appeared".
+        form.TopMost = true;
+        form.Activate();
+
+        // When hosted on a dedicated STA thread, make this form the context's
+        // main form: Application.Run then exits whenever the form closes by any
+        // means, so the host state can never get stuck at "open".
+        if (messageLoop is not null && messageLoop.MainForm is null)
+        {
+            messageLoop.MainForm = form;
+        }
+
+        Log.Information("YouTube sign-in window: shown, handle={Handle}, visible={Visible}", form.IsHandleCreated, form.Visible);
     }
 }

@@ -178,8 +178,29 @@ public sealed class SystemController : ControllerBase
     [HttpPost("api/system/cookies/sync")]
     public IActionResult RequestCookieSync()
     {
-        NebulaServer.Desktop.DesktopApplication.RequestOpenYouTubeLogin();
-        return Ok(new { success = true, message = "YouTube login window requested" });
+        // The sign-in window needs an STA UI thread. When the desktop app is
+        // running it hosts the window; in --headless mode the web layer hosts
+        // it on its own STA thread so the dashboard button works either way.
+        if (NebulaServer.Desktop.DesktopApplication.HasUiThread)
+        {
+            NebulaServer.Desktop.DesktopApplication.RequestOpenYouTubeLogin();
+            return Ok(new
+            {
+                success = true,
+                opened = true,
+                mode = "desktop",
+                message = "A Google sign-in window just opened on the server. Sign in there — cookies sync automatically and downloads unlock."
+            });
+        }
+
+        var (opened, message) = YouTubeLoginWindowHost.TryOpen();
+        return Ok(new
+        {
+            success = true,
+            opened,
+            mode = "headless",
+            message
+        });
     }
 
     public sealed class CookieContentRequest
