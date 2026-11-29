@@ -36,7 +36,7 @@ If the server is not up yet the window still opens and shows
 | Downloads | Filter/search, status pills, progress, speed/ETA, cancel, open, save a copy | `GET /api/jobs/history`, `GET /api/jobs/{id}/progress`, `POST /api/jobs/{id}/cancel`, `DELETE /api/jobs/history` |
 | Images | Scan a page for images, save the selected ones | `POST /api/images/analyze`, `POST /api/images/download` |
 | Overview | Active/queued/completed counts, engine details, pairing QR | `GET /api/jobs/info`, `GET /api/dashboard/qr` |
-| Settings | Dark mode, downloads folder, license status | `GET /api/setup/status` |
+| Settings | Appearance, behaviour, files, licence activation, YouTube cookies | `GET /api/setup/status`, `POST /api/setup/license`, `GET/POST/DELETE /api/system/cookies*` |
 
 `Ctrl+1` … `Ctrl+5` switch pages.
 
@@ -110,3 +110,25 @@ available next to it.
   on navigation.
 
 All animation durations are 170–220 ms with `OutCubic`/`InOutQuad`.
+
+## Settings coverage
+
+Settings is split into segmented tabs and now covers the same surface as the
+WinForms client:
+
+| Tab | Controls |
+|---|---|
+| Appearance | dark mode, font size |
+| Behaviour | close to tray, completion notifications, clipboard monitoring, start with Windows |
+| Files | downloads folder, open downloads, open logs |
+| Licensing | live activation state, key field, **Activate license**, refresh |
+| YouTube | cookie count / sign-in state, import `cookies.txt`, request sign-in window, clear cookies |
+
+Preferences are stored in `%APPDATA%\Tanzeel\desktop-py.json` (mirroring
+`DesktopPreferences.cs`). Tray behaviours are real: closing the window hides to
+the tray, finished downloads raise a tray balloon, and clipboard monitoring
+queues any copied media link through `POST /api/jobs`.
+
+Two settings are intentionally server-side and only triggered from here: the
+YouTube sign-in window and Windows startup registration run through the API and
+`HKCU\...\Run` respectively.

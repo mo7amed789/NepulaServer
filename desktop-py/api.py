@@ -114,3 +114,23 @@ def thumbnail(url: str) -> bytes | None:
                         raw=True, timeout=20.0)
     except ApiError:
         return None
+
+
+def activate_license(key: str) -> dict:
+    return _request("/api/setup/license", "POST", {"licenseKey": key}) or {}
+
+
+def cookie_status() -> dict:
+    return _request("/api/system/cookies") or {}
+
+
+def save_cookies(content: str) -> dict:
+    return _request("/api/system/cookies/text", "POST", {"Content": content}) or {}
+
+
+def delete_cookies() -> dict:
+    return _request("/api/system/cookies", "DELETE") or {}
+
+
+def request_cookie_sync() -> dict:
+    return _request("/api/system/cookies/sync", "POST", {}) or {}

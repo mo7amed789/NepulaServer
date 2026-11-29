@@ -670,24 +670,32 @@ class OverviewPage(Page):
 
 
 class SettingsPage(Page):
+    """Settings with the same surface as the WinForms client."""
+
     theme_changed = Signal(bool)
     font_changed = Signal(str)
+    pref_changed = Signal(str, bool)
+    notify = Signal(str, str)
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, preferences: dict | None = None, parent: QWidget | None = None):
         super().__init__("Settings", "Make Tanzeel work the way you do.", parent)
-        self.tabs = SegmentedTabs(["Appearance", "Your files", "License"])
+        self.runner = None
+        self._prefs = preferences if preferences is not None else {}
+
+        self.tabs = SegmentedTabs(["Appearance", "Behaviour", "Files", "Licensing", "YouTube"])
         self.tabs.changed.connect(self._show_section)
         self.add(self.tabs)
 
-        # -- appearance ------------------------------------------------------
-        behaviour = Card("Appearance")
+        # -- appearance -------------------------------------------------------
+        appearance = Card("Appearance")
         self.dark = Switch("Use dark mode")
+        self.dark.setChecked(bool(self._prefs.get("dark")))
         self.dark.checkedChanged = self.theme_changed.emit
-        behaviour.add(self.dark)
+        appearance.add(self.dark)
 
         font_row = QHBoxLayout()
         font_label = QLabel("Font size")
-        font_label.setMinimumWidth(150)
+        font_label.setFixedWidth(200)
         font_row.addWidget(font_label)
         self.font_size = QComboBox()
         for key, label in theme.FONT_SCALE_LABELS.items():
@@ -696,15 +704,24 @@ class SettingsPage(Page):
             lambda _: self.font_changed.emit(self.font_size.currentData()))
         font_row.addWidget(self.font_size)
         font_row.addStretch(1)
-        behaviour.add_layout(font_row)
+        appearance.add_layout(font_row)
+        self.appearance_card = appearance
+        self.add(appearance)
 
-        self.tray = Switch("Keep running in the system tray when I close the window")
-        self.tray.setChecked(True)
-        behaviour.add(self.tray)
-        self.appearance_card = behaviour
+        # -- behaviour --------------------------------------------------------
+        behaviour = Card("Desktop behaviour")
+        self.tray = self._switch("Keep running in the system tray when I close the window",
+                                 "close_to_tray", behaviour)
+        self.notify_switch = self._switch("Notify me when a download finishes or fails",
+                                          "notify_on_completion", behaviour)
+        self.clipboard = self._switch("Download copied media links automatically (clipboard monitoring)",
+                                      "clipboard_auto_download", behaviour)
+        self.startup = self._switch("Start in the background when Windows starts",
+                                    "start_with_windows", behaviour)
+        self.behaviour_card = behaviour
         self.add(behaviour)
 
-        # -- files -----------------------------------------------------------
+        # -- files ------------------------------------------------------------
         files = Card("Your files")
         self.folder_label = QLabel("—")
         self.folder_label.setObjectName("Muted")
@@ -713,36 +730,140 @@ class SettingsPage(Page):
         open_downloads = QPushButton("Open downloads")
         open_downloads.clicked.connect(lambda: _open_path(self.folder_label.text()))
         open_logs = QPushButton("Open logs")
-        open_logs.clicked.connect(lambda: _open_path(os.path.join(
-            os.environ.get("ProgramData", "C:%s" % os.sep + "ProgramData"), "Tanzeel", "logs")))
+        open_logs.clicked.connect(lambda: _open_path(self._logs_path()))
         files.add_layout(row(open_downloads, open_logs, 1))
         self.files_card = files
         self.add(files)
 
-        # -- license ---------------------------------------------------------
-        license_card = Card("License & Activation")
+        # -- licensing --------------------------------------------------------
+        licence = Card("License & Activation")
         self.license_badge = Badge("Checking…", "info")
-        license_card.add(self.license_badge)
+        licence.add(self.license_badge)
         self.license_detail = QLabel("—")
         self.license_detail.setObjectName("Muted")
         self.license_detail.setWordWrap(True)
-        license_card.add(self.license_detail)
-        self.license_card = license_card
-        self.add(license_card)
+        licence.add(self.license_detail)
+        key_row = QHBoxLayout()
+        self.license_key = QLineEdit()
+        self.license_key.setPlaceholderText("NBL-XXXX-XXXX-XXXX-XXXX")
+        self.license_key.setMaximumWidth(320)
+        activate = QPushButton("Activate license")
+        activate.setObjectName("Primary")
+        activate.clicked.connect(self._activate)
+        verify = QPushButton("Refresh status")
+        verify.clicked.connect(self.refresh)
+        key_row.addWidget(self.license_key)
+        key_row.addWidget(activate)
+        key_row.addWidget(verify)
+        key_row.addStretch(1)
+        licence.add_layout(key_row)
+        self.license_card = licence
+        self.add(licence)
+
+        # -- youtube ----------------------------------------------------------
+        youtube = Card("YouTube & Authentication")
+        youtube.add(QLabel("Sign in once so downloads use your cookies and avoid bot checks."))
+        self.cookie_status = QLabel("Checking YouTube cookies…")
+        self.cookie_status.setObjectName("Muted")
+        self.cookie_status.setWordWrap(True)
+        youtube.add(self.cookie_status)
+        import_button = QPushButton("Import cookies.txt…")
+        import_button.clicked.connect(self._import_cookies)
+        sync_button = QPushButton("Open sign-in window")
+        sync_button.clicked.connect(self._request_sync)
+        clear_button = QPushButton("Clear cookies")
+        clear_button.setObjectName("Danger")
+        clear_button.clicked.connect(self._clear_cookies)
+        youtube.add_layout(row(import_button, sync_button, clear_button, 1))
+        self.youtube_card = youtube
+        self.add(youtube)
+
         self.finish()
         self._show_section(0)
 
-    # -- sections -------------------------------------------------------------
+    # -- helpers --------------------------------------------------------------
+    def _switch(self, text: str, key: str, card: Card) -> Switch:
+        switch = Switch(text)
+        switch.setChecked(bool(self._prefs.get(key)))
+        switch.checkedChanged = lambda value: self._on_pref(key, value)
+        card.add(switch)
+        return switch
+
+    def _on_pref(self, key: str, value: bool) -> None:
+        self._prefs[key] = value
+        self.pref_changed.emit(key, value)
+
+    @staticmethod
+    def _logs_path() -> str:
+        return os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"), "Tanzeel", "logs")
+
     def _show_section(self, index: int) -> None:
-        cards = (self.appearance_card, self.files_card, self.license_card)
+        cards = (self.appearance_card, self.behaviour_card, self.files_card,
+                 self.license_card, self.youtube_card)
         for position, card in enumerate(cards):
             card.setVisible(position == index)
 
+    # -- actions --------------------------------------------------------------
+    def _activate(self) -> None:
+        key = self.license_key.text().strip()
+        if not key:
+            self.notify.emit("Enter a licence key first.", "warning")
+            return
+        if self.runner:
+            self.runner(lambda: api.activate_license(key),
+                        lambda result: self._activated(key, result),
+                        lambda message: self.notify.emit(message, "danger"))
+            return
+        try:
+            result = api.activate_license(key)
+        except api.ApiError as error:
+            self.notify.emit(str(error), "danger")
+            return
+        self._activated(key, result)
+
+    def _activated(self, key: str, result: dict) -> None:
+        if result and result.get("success"):
+            self.notify.emit(result.get("message") or "License activated.", "success")
+            self.license_key.clear()
+        else:
+            self.notify.emit((result or {}).get("message") or "License was rejected.", "danger")
+        self.refresh()
+
+    def _import_cookies(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Select cookies.txt", "",
+                                              "Cookie files (*.txt);;All files (*.*)")
+        if not path:
+            return
+        try:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                content = handle.read()
+            api.save_cookies(content)
+            self.notify.emit("YouTube cookies imported.", "success")
+        except (OSError, api.ApiError) as error:
+            self.notify.emit(str(error), "danger")
+        self.refresh()
+
+    def _request_sync(self) -> None:
+        try:
+            api.request_cookie_sync()
+            self.notify.emit("Sign-in window requested on the server machine.", "info")
+        except api.ApiError as error:
+            self.notify.emit(str(error), "danger")
+
+    def _clear_cookies(self) -> None:
+        try:
+            api.delete_cookies()
+            self.notify.emit("YouTube cookies cleared.", "warning")
+        except api.ApiError as error:
+            self.notify.emit(str(error), "danger")
+        self.refresh()
+
+    # -- state ----------------------------------------------------------------
     def set_palette_tokens(self, palette: dict) -> None:
         self.license_badge.set_palette_tokens(palette)
         self.tabs.set_palette_tokens(palette)
-        self.dark.set_palette_tokens(palette)
-        self.tray.set_palette_tokens(palette)
+        for widget in (self.dark, self.tray, self.notify_switch, self.clipboard, self.startup):
+            widget.set_palette_tokens(palette)
 
     def refresh(self) -> None:
         try:
@@ -750,16 +871,33 @@ class SettingsPage(Page):
         except api.ApiError as error:
             self.license_badge.set_status("Server offline", "danger")
             self.license_detail.setText(str(error))
-            return
-        licensed = bool(status.get("isLicensed"))
-        self.license_badge.set_status("Activated" if licensed else "Not activated",
-                                      "success" if licensed else "danger")
-        configured = status.get("licensingConfigured")
-        self.license_detail.setText(
-            "Machine hash  " + str(status.get('machineHash') or '—') + "\n"
-            + "Licensing server  " + ('configured' if configured else 'not configured (Licensing:BaseUrl)') + "\n"
-            + "Local IP  " + str(status.get('localIp') or '—') + " : " + str(status.get('port') or 5000)
-        )
-        downloads = os.path.join(os.environ.get("ProgramData", "C:%s" % os.sep + "ProgramData"),
-                                 "Tanzeel", "Downloads")
-        self.folder_label.setText(downloads)
+        else:
+            licensed = bool(status.get("isLicensed"))
+            self.license_badge.set_status("Activated" if licensed else "Not activated",
+                                          "success" if licensed else "danger")
+            configured = status.get("licensingConfigured")
+            self.license_detail.setText(
+                "Machine hash  " + str(status.get("machineHash") or "—") + "\n"
+                + "Licensing server  " + ("configured" if configured
+                                          else "not configured (Licensing:BaseUrl)") + "\n"
+                + "Local IP  " + str(status.get("localIp") or "—") + " : "
+                + str(status.get("port") or 5000)
+            )
+            downloads = os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"),
+                                     "Tanzeel", "Downloads")
+            self.folder_label.setText(downloads)
+
+        try:
+            cookies = api.cookie_status()
+        except api.ApiError:
+            self.cookie_status.setText("Cookie status unavailable while the server is offline.")
+        else:
+            if cookies.get("exists"):
+                state = "signed in" if cookies.get("isLoggedIn") else "not signed in"
+                self.cookie_status.setText(
+                    f"{cookies.get('count') or 0} cookies · {state} · "
+                    f"{str(cookies.get('lastModified') or '')[:19].replace('T', ' ')}"
+                )
+            else:
+                self.cookie_status.setText(
+                    "No cookies saved yet. Import cookies.txt or use the sign-in window.")

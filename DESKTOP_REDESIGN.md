@@ -43,9 +43,12 @@ until an install is pointed at a real NebulaLicensingServer. `Development` runs
 instead target a licensing server on the workstation:
 
 ```bat
-set ASPNETCORE_ENVIRONMENT=Development
-dotnet run --project .            :: licensing -> http://localhost:5244
+scriptsun-local-licensed.bat     :: licensing -> http://localhost:5244
 ```
+
+Release builds deliberately skip `appsettings.Development.json`, so the local
+URL is passed as `Licensing__BaseUrl` by that script rather than baked into a
+shipped config file.
 
 Run NebulaLicensingServer locally with SQLite (see its `docs/LOCAL_SETUP.md`),
 then activate once:
