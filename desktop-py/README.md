@@ -88,22 +88,25 @@ The server rate-limits traffic per IP (100 requests / 60 s by default,
 2.5 s tick (round-robin) and does a full refresh every 12.5 s, which stays near
 50 requests/minute even with a long queue.
 
-## Pharmacy parity: accents, navigation, animation
+## Themes: white/black and black/blue
 
-Matched to `Pharmacy-App` behaviour:
+The light theme is **white + black**: pure `#FFFFFF` canvas, white cards, black
+text and a black action colour (primary buttons, active navigation pill).
+The dark theme is **black + blue**: true `#000000` canvas and sidebar with
+`#101010` cards, `#2A2A2A` borders and `#3B82F6` blue as the only accent.
 
-- **Four accents** (`teal`, `blue`, `green`, `violet`) from `theme.ACCENTS`, each
-  carrying its own accent/hover and header shades. Pick one under
-  Settings → Appearance; the whole app re-themes immediately, exactly like the
-  pharmacy app's accent picker.
+Switch themes with the dark-mode toggle under Settings → Appearance; the whole
+window re-themes immediately. A font scale (Normal / Large / Extra large) is
+available next to it.
+
+## Navigation and animation
+
 - **NavigationView layout**: TOP items plus Settings pinned to the bottom, an
-  animated selection pill (180 ms `OutCubic`), and automatic collapse to an
-  icon rail below 1100 px — the pharmacy app's `setMinimumExpandWidth(1100)`.
+  animated selection pill (180 ms `OutCubic`), and automatic collapse to an icon
+  rail below 1100 px — the pharmacy app's `setMinimumExpandWidth(1100)`.
 - **Segmented tabs** on the Settings page (Appearance / Your files / License)
-  with a sliding pill indicator.
+  with a sliding indicator.
 - **InfoBar-style toasts** for success and error feedback, plus page cross-fades
   on navigation.
-- **Font scale** (Normal / Large / Extra large) applied to the whole app.
 
-All animation durations are 170–220 ms with `OutCubic`/`InOutQuad`, matching the
-Fluent feel of qfluentwidgets.
+All animation durations are 170–220 ms with `OutCubic`/`InOutQuad`.

@@ -39,12 +39,17 @@ class NavIndicator(QFrame):
 
     def _restyle(self) -> None:
         self.setStyleSheet(
-            f"#NavIndicator {{ background: {self._palette['header2']};"
-            f" border-left: 3px solid {self._palette['accent_hover']}; border-radius: 8px; }}"
+            f"#NavIndicator {{ background: {self._palette['accent']};"
+            f" border: none; border-radius: 8px; }}"
         )
 
     def slide_to(self, target: QRect, animate: bool = True) -> None:
-        if not animate or self.geometry().isNull():
+        # Never animate before the sidebar has been laid out: an invalid start
+        # geometry makes Qt interpolate a huge rectangle over the whole panel.
+        ready = (target.width() > 0 and target.height() > 0
+                 and self.parentWidget() is not None and self.parentWidget().isVisible()
+                 and not self.geometry().isNull())
+        if not animate or not ready:
             self.setGeometry(target)
             self.show()
             return
@@ -138,17 +143,19 @@ class SidebarNav(QWidget):
     def _hover(self, button: QPushButton, entered: bool) -> None:
         if self.buttons.index(button) == self._current:
             return
-        colour = self._palette["header2"] if entered else "transparent"
-        button.setStyleSheet(f"background: {colour}; color: #FFFFFF; border: none;")
+        colour = self._palette["row_alt"] if entered else "transparent"
+        foreground = self._palette["text"] if entered else self._palette["muted"]
+        button.setStyleSheet(f"background: {colour}; color: {foreground}; border: none;")
 
     # -- state ----------------------------------------------------------------
     def set_index(self, index: int, emit: bool = False, animate: bool = True) -> None:
         self._current = index
+        animate = animate and self.isVisible()
         for button in self.buttons:
             active = button.property("navIndex") == index
             button.setStyleSheet(
-                f"background: transparent; color: #FFFFFF; border: none;"
-                if active else "background: transparent; color: #CFE2E0; border: none;"
+                "background: transparent; color: #FFFFFF; border: none;"
+                if active else f"background: transparent; color: {self._palette['muted']}; border: none;"
             )
         target = next((b for b in self.buttons if b.property("navIndex") == index), None)
         if target is not None:
@@ -237,6 +244,7 @@ class SegmentedTabs(QWidget):
 
     def set_index(self, index: int, emit: bool = False, animate: bool = True) -> None:
         self._current = index
+        animate = animate and self.isVisible()
         self._restyle()
         button = self.buttons[index]
         target = QRect(button.x() - 4, button.y() - 3, button.width() + 8, button.height() + 6)

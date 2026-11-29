@@ -671,13 +671,10 @@ class OverviewPage(Page):
 
 class SettingsPage(Page):
     theme_changed = Signal(bool)
-    accent_changed = Signal(str)
     font_changed = Signal(str)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__("Settings", "Make Tanzeel work the way you do.", parent)
-        self._accent = "teal"
-
         self.tabs = SegmentedTabs(["Appearance", "Your files", "License"])
         self.tabs.changed.connect(self._show_section)
         self.add(self.tabs)
@@ -687,23 +684,6 @@ class SettingsPage(Page):
         self.dark = Switch("Use dark mode")
         self.dark.checkedChanged = self.theme_changed.emit
         behaviour.add(self.dark)
-
-        accent_row = QHBoxLayout()
-        accent_row.setSpacing(10)
-        accent_label = QLabel("Accent colour")
-        accent_label.setMinimumWidth(150)
-        accent_row.addWidget(accent_label)
-        self.accent_buttons: dict[str, QPushButton] = {}
-        for key, entry in theme.ACCENTS.items():
-            chip = QPushButton(entry["label"])
-            chip.setCheckable(True)
-            chip.setCursor(Qt.PointingHandCursor)
-            chip.setToolTip(entry["label"])
-            chip.clicked.connect(lambda _=False, name=key: self._pick_accent(name))
-            accent_row.addWidget(chip)
-            self.accent_buttons[key] = chip
-        accent_row.addStretch(1)
-        behaviour.add_layout(accent_row)
 
         font_row = QHBoxLayout()
         font_label = QLabel("Font size")
@@ -751,7 +731,6 @@ class SettingsPage(Page):
         self.add(license_card)
         self.finish()
         self._show_section(0)
-        self._sync_accents()
 
     # -- sections -------------------------------------------------------------
     def _show_section(self, index: int) -> None:
@@ -759,28 +738,11 @@ class SettingsPage(Page):
         for position, card in enumerate(cards):
             card.setVisible(position == index)
 
-    def _pick_accent(self, key: str) -> None:
-        self._accent = key
-        self._sync_accents()
-        self.accent_changed.emit(key)
-
-    def _sync_accents(self) -> None:
-        for key, chip in self.accent_buttons.items():
-            entry = theme.ACCENTS[key]
-            chip.setChecked(key == self._accent)
-            chip.setStyleSheet(
-                f"QPushButton {{ border: 2px solid {entry['accent']}; border-radius: 15px;"
-                f" padding: 5px 12px; background: "
-                + (entry["accent"] if key == self._accent else "transparent")
-                + f"; color: {'#FFFFFF' if key == self._accent else entry['accent']}; }}"
-            )
-
     def set_palette_tokens(self, palette: dict) -> None:
         self.license_badge.set_palette_tokens(palette)
         self.tabs.set_palette_tokens(palette)
         self.dark.set_palette_tokens(palette)
         self.tray.set_palette_tokens(palette)
-        self._sync_accents()
 
     def refresh(self) -> None:
         try:

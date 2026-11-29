@@ -114,7 +114,7 @@ class Switch(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         track = QRectF(self.width() - 44, (self.height() - 22) / 2, 40, 22)
-        off = self._palette["border"] if self._palette["bg"] != "#202020" else "#454545"
+        off = self._palette["border"]
         track_color = QColor(self._palette["accent"] if self._checked else off)
         painter.setPen(Qt.NoPen)
         painter.setBrush(track_color)

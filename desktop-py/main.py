@@ -60,9 +60,8 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(860, 600)
         self._pool = QThreadPool.globalInstance()
         self._dark = False
-        self._accent = "teal"
         self._font_scale = "normal"
-        self._palette = theme.palette("light", self._accent)
+        self._palette = theme.palette("light")
         self._tick = 0
 
         root = QWidget()
@@ -109,7 +108,6 @@ class MainWindow(QMainWindow):
         self.overview = OverviewPage()
         self.settings = SettingsPage()
         self.settings.theme_changed.connect(self._set_dark)
-        self.settings.accent_changed.connect(self._set_accent)
         self.settings.font_changed.connect(self._set_font_scale)
         for page in (self.downloads, self.queue, self.images, self.overview, self.settings):
             self.stack.addWidget(page)
@@ -127,7 +125,7 @@ class MainWindow(QMainWindow):
     def _navigate(self, index: int) -> None:
         changed = self.stack.currentIndex() != index
         self.stack.setCurrentIndex(index)
-        self.nav.set_index(index)
+        self.nav.set_index(index, animate=self.isVisible())
         if changed:
             fade_in(self.stack.currentWidget())
 
@@ -144,18 +142,12 @@ class MainWindow(QMainWindow):
         self._dark = dark
         self._apply_theme()
 
-    def _set_accent(self, accent: str) -> None:
-        if accent in theme.ACCENTS:
-            self._accent = accent
-            self._apply_theme()
-            self._toast(f"Accent: {theme.ACCENTS[accent]['label']}", "success")
-
     def _set_font_scale(self, scale: str) -> None:
         self._font_scale = scale if scale in theme.FONT_SCALES else "normal"
         self._apply_theme()
 
     def _apply_theme(self) -> None:
-        self._palette = theme.palette("dark" if self._dark else "light", self._accent)
+        self._palette = theme.palette("dark" if self._dark else "light")
         application = QApplication.instance()
         font = application.font()
         family = theme.resolve_family()
@@ -219,7 +211,7 @@ def main() -> int:
     font.setFamilies([family, "Segoe UI", "Tahoma"])
     font.setPointSizeF(10)
     application.setFont(font)
-    application.setStyleSheet(theme.qss(theme.palette("light", "teal")))
+    application.setStyleSheet(theme.qss(theme.palette("light")))
 
     window = MainWindow()
     icon = QIcon.fromTheme("download")

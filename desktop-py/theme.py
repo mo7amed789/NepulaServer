@@ -24,14 +24,15 @@ def resolve_family() -> str:
     return _resolved_family
 
 LIGHT = {
-    "bg": "#F3F3F3",
+    # White + black: pure white surfaces, black text and black action colour.
+    "bg": "#FFFFFF",
     "card": "#FFFFFF",
-    "header": "#0B3B39",
-    "header2": "#082B2A",
-    "text": "#1B1B1B",
-    "muted": "#616161",
-    "accent": "#0D9488",
-    "accent_hover": "#14B8A6",
+    "header": "#FFFFFF",
+    "header2": "#F2F2F2",
+    "text": "#000000",
+    "muted": "#5F5F5F",
+    "accent": "#000000",
+    "accent_hover": "#262626",
     "success": "#059669",
     "success_bg": "#D1FAE5",
     "warning": "#D97706",
@@ -41,21 +42,22 @@ LIGHT = {
     "info": "#2563EB",
     "info_bg": "#DBEAFE",
     "input": "#FFFFFF",
-    "border": "#E0E0E0",
+    "border": "#DFDFDF",
     "row_alt": "#F7F7F7",
     "row": "#FFFFFF",
-    "selected": "#DCEAF7",
+    "selected": "#EDEDED",
 }
 
 DARK = {
-    "bg": "#202020",
-    "card": "#2C2C2C",
-    "header": "#0B3B39",
-    "header2": "#082B2A",
-    "text": "#F2F2F2",
-    "muted": "#A9A9A9",
-    "accent": "#14B8A6",
-    "accent_hover": "#2DD4BF",
+    # Black + blue: true black surfaces with a single blue action colour.
+    "bg": "#000000",
+    "card": "#101010",
+    "header": "#000000",
+    "header2": "#151515",
+    "text": "#FFFFFF",
+    "muted": "#9A9A9A",
+    "accent": "#3B82F6",
+    "accent_hover": "#60A5FA",
     "success": "#34D399",
     "success_bg": "#052E22",
     "warning": "#FBBF24",
@@ -64,36 +66,31 @@ DARK = {
     "danger_bg": "#3F0D0D",
     "info": "#60A5FA",
     "info_bg": "#0B1E3D",
-    "input": "#3A3A3A",
-    "border": "#454545",
-    "row_alt": "#323232",
-    "row": "#2C2C2C",
-    "selected": "#3B4C5E",
+    "input": "#0F0F0F",
+    "border": "#2A2A2A",
+    "row_alt": "#161616",
+    "row": "#101010",
+    "selected": "#16243B",
 }
+
+PALETTES = {"light": LIGHT, "dark": DARK}
+
 
 STATUS_KINDS = ("success", "warning", "danger", "info", "muted")
 
-# The pharmacy app's four selectable accents, including their header shades.
-ACCENTS = {
-    "teal":   {"label": "Teal (default)", "accent": "#0D9488", "hover": "#14B8A6", "header": "#0B3B39", "header2": "#082B2A"},
-    "blue":   {"label": "Electric blue",  "accent": "#3B82F6", "hover": "#60A5FA", "header": "#1E3A8A", "header2": "#172554"},
-    "green":  {"label": "Emerald",        "accent": "#10B981", "hover": "#34D399", "header": "#064E3B", "header2": "#022C22"},
-    "violet": {"label": "Violet",         "accent": "#8B5CF6", "hover": "#A78BFA", "header": "#4C1D95", "header2": "#2E1065"},
-}
-
+# Each theme owns one accent: black on white, blue on black.
+THEME_ACCENTS = {"light": "black", "dark": "blue"}
 FONT_SCALES = {"normal": 0, "large": 1, "xlarge": 2}
 FONT_SCALE_LABELS = {"normal": "Normal", "large": "Large", "xlarge": "Extra large"}
 
 
-def palette(theme_name: str = "light", accent: str = "teal") -> dict:
-    """Base palette plus the selected accent, exactly like ui_theme.palette()."""
-    base = dict(DARK if theme_name == "dark" else LIGHT)
-    chosen = ACCENTS.get(str(accent or "teal"), ACCENTS["teal"])
-    base["accent"] = chosen["accent"]
-    base["accent_hover"] = chosen["hover"]
-    base["header"] = chosen["header"]
-    base["header2"] = chosen["header2"]
-    return base
+def palette(theme_name: str = "light", accent: str | None = None) -> dict:
+    """Theme palette. Light is white/black, dark is black/blue.
+
+    `accent` is accepted for call-site compatibility and ignored: the accent is
+    fixed per theme.
+    """
+    return dict(DARK if theme_name == "dark" else LIGHT)
 
 
 def status_colors(kind: str, palette: dict) -> tuple[str, str]:
@@ -127,18 +124,17 @@ QWidget {{ background: {p['bg']}; color: {p['text']}; }}
 QMainWindow, QDialog {{ background: {p['bg']}; }}
 
 /* ---------- brand sidebar ---------- */
-#Sidebar {{ background: {p['header']}; }}
+#Sidebar {{ background: {p['header']}; border-right: 1px solid {p['border']}; }}
 #Sidebar QLabel {{ background: transparent; }}
-#Sidebar QLabel#Brand {{ color: #FFFFFF; font-size: 20pt; font-weight: 700; }}
-#Sidebar QLabel#BrandSub {{ color: #9FC0BE; font-size: 9pt; }}
-#Sidebar QLabel#BrandSection {{ color: #7FA8A6; font-size: 8pt; font-weight: 700; letter-spacing: 1px; }}
+#Sidebar QLabel#Brand {{ color: {p['text']}; font-size: 20pt; font-weight: 700; }}
+#Sidebar QLabel#BrandSub {{ color: {p['muted']}; font-size: 9pt; }}
+#Sidebar QLabel#BrandSection {{ color: {p['muted']}; font-size: 8pt; font-weight: 700; }}
 #Sidebar QPushButton {{
-    background: transparent; color: #CFE2E0; border: none; border-radius: 8px;
+    background: transparent; color: {p['muted']}; border: none; border-radius: 8px;
     padding: 10px 12px; text-align: left; font-size: 10pt; font-weight: 600;
 }}
-#Sidebar QPushButton:hover {{ background: {p['header2']}; color: #FFFFFF; }}
-#Sidebar QPushButton:checked {{ background: {p['header2']}; color: #FFFFFF; border-left: 3px solid {p['accent_hover']}; }}
-#Sidebar QPushButton:disabled {{ color: #6E8B89; }}
+#Sidebar QPushButton:hover {{ background: {p['row_alt']}; color: {p['text']}; }}
+#Sidebar QPushButton:disabled {{ color: {p['border']}; }}
 
 /* ---------- content ---------- */
 #Content {{ background: {p['bg']}; }}
