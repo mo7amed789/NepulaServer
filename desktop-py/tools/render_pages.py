@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 import api
@@ -56,42 +57,53 @@ def main() -> int:
 
     api.history = lambda: FIXTURES
     api.progress = lambda job_id: LIVE.get(job_id, {})
+    api.server_ready = lambda: True
+    api.cookie_status = lambda: {"exists": True, "isLoggedIn": True, "count": 42, "lastModified": "2026-11-29T22:00:00"}
     api.server_info = lambda: {"success": True, "server": {
         "isServerRunning": True, "version": "1.0.0", "port": 5000,
         "localIp": "192.168.1.24", "deviceId": "f8e02d3f-564d"}}
+    api.dashboard = lambda: {
+        "server": {"version": "1.0.0", "uptime": "01:14:22"},
+        "runtime": {"pythonReady": True, "ffmpegReady": True},
+        "storage": {"freeSpaceBytes": 248 * 1024 ** 3},
+        "performance": {"cpuUsage": 4.2, "memoryUsageMb": 142.0},
+        "network": {"localUrl": "http://192.168.1.24:5000"},
+        "devices": [{"deviceName": "Pixel 9", "platform": "Android", "isOnline": True}],
+    }
     api.setup_status = lambda: {
         "isLicensed": True, "licensingConfigured": True,
+        "licensingBaseUrl": "https://localhost:7087",
         "machineHash": "5858E8025E0F82E1D1F225BCEAAA217023E7A566B707085CFBEADE7F995C1FC5",
         "localIp": "192.168.1.24", "port": 5000}
 
-    window = app_main.MainWindow()
+    window = app_main.MainWindow(start_backend=False)
     window.resize(1180, 730)
     window.show()
     application.processEvents()
 
     for index, name in enumerate(["new-download", "downloads", "images", "overview", "settings"]):
-        window.stack.setCurrentIndex(index)
-        application.processEvents()
+        window._navigate(index)
+        QTest.qWait(240)
         window._refresh_all()
         application.processEvents()
         window.queue.refresh_live()
-        application.processEvents()
+        QTest.qWait(50)
         window.grab().save(os.path.join(output, f"{name}-1180.png"))
 
     window._set_dark(True)
     application.processEvents()
-    window.stack.setCurrentIndex(1)
+    window._navigate(1)
     window.queue.refresh(force=True)
-    application.processEvents()
+    QTest.qWait(240)
     window.queue.refresh_live()
-    application.processEvents()
+    QTest.qWait(50)
     window.grab().save(os.path.join(output, "downloads-dark-1180.png"))
 
     window.resize(960, 640)
     application.processEvents()
     window._set_dark(False)
-    window.stack.setCurrentIndex(0)
-    application.processEvents()
+    window._navigate(0)
+    QTest.qWait(240)
     window.grab().save(os.path.join(output, "new-download-960.png"))
 
     print("Renders: " + output)

@@ -1,16 +1,24 @@
 # -*- coding: utf-8 -*-
-"""Desktop preferences for the PySide6 client (mirrors DesktopPreferences.cs)."""
+"""Desktop preferences for the PySide6 Windows app."""
 from __future__ import annotations
 
 import json
 import os
+import sys
 
 DEFAULTS = {
     "dark": False,
+    "font_scale": "normal",
     "close_to_tray": True,
     "notify_on_completion": True,
     "clipboard_auto_download": False,
     "start_with_windows": False,
+    "auto_start_server": True,
+    "prompt_google_signin": True,
+    "server_url": "http://127.0.0.1:5000",
+    "default_format": "mp4",
+    "default_quality": "best",
+    "default_audio_bitrate": "192",
 }
 
 
@@ -46,10 +54,12 @@ _RUN_NAME = "TanzeelDesktop"
 
 
 def startup_command() -> str:
+    if getattr(sys, "frozen", False):
+        return f'"{sys.executable}" --background'
     launcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "main.py")
-    python = os.path.join(os.path.dirname(os.sys.executable), "pythonw.exe")
-    executable = python if os.path.exists(python) else os.sys.executable
-    return f'"{executable}" "{launcher}"'
+    python = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    executable = python if os.path.exists(python) else sys.executable
+    return f'"{executable}" "{launcher}" --background'
 
 
 def startup_enabled() -> bool:

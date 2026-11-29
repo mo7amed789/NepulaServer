@@ -1,0 +1,7 @@
+PySide6-Essentials>=6.8.0
+yt-dlp>=2025.1.1
+requests>=2.32.0
+curl_cffi>=0.10.0
+bgutil-ytdlp-pot-provider>=1.0.0
+pillow>=11.0.0
+pyinstaller>=6.10.0

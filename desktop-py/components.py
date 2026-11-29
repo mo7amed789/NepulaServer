@@ -27,6 +27,9 @@ class NavIndicator(QFrame):
         self.setObjectName("NavIndicator")
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self._palette = theme.palette()
+        self._anim = QPropertyAnimation(self, b"geometry", self)
+        self._anim.setDuration(180)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self.hide()
 
     def set_palette_tokens(self, palette: dict) -> None:
@@ -45,16 +48,14 @@ class NavIndicator(QFrame):
         ready = (target.width() > 0 and target.height() > 0
                  and self.parentWidget() is not None and self.parentWidget().isVisible()
                  and not self.geometry().isNull())
+        self._anim.stop()
         if not animate or not ready:
             self.setGeometry(target)
             self.show()
             return
-        animation = QPropertyAnimation(self, b"geometry", self)
-        animation.setDuration(180)
-        animation.setEasingCurve(QEasingCurve.OutCubic)
-        animation.setStartValue(self.geometry())
-        animation.setEndValue(target)
-        animation.start(QPropertyAnimation.DeleteWhenStopped)
+        self._anim.setStartValue(self.geometry())
+        self._anim.setEndValue(target)
+        self._anim.start()
         self.show()
 
 
@@ -161,6 +162,10 @@ class SidebarNav(QWidget):
         if emit:
             self.changed.emit(index)
 
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self.set_index(self._current, animate=False)
+
     def set_palette_tokens(self, palette: dict) -> None:
         self._palette = palette
         self.indicator.set_palette_tokens(palette)
@@ -257,6 +262,10 @@ class SegmentedTabs(QWidget):
         self.indicator.lower()
         if emit:
             self.changed.emit(index)
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self.set_index(self._current, animate=False)
 
 
 class Toast(QFrame):

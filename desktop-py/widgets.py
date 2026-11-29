@@ -172,6 +172,44 @@ class StatusPillDelegate(QStyledItemDelegate):
         return hint
 
 
+class ProgressBarDelegate(QStyledItemDelegate):
+    """Paints a rounded progress bar directly in a table cell (no child-widget lag)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.palette_tokens = theme.LIGHT
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:
+        raw = index.data(Qt.UserRole)
+        pct = max(0.0, min(100.0, float(raw if raw is not None else 0.0)))
+
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing)
+        background = option.palette.base().color()
+        if index.row() % 2 == 1:
+            background = QColor(self.palette_tokens["row_alt"])
+        if option.state & QStyle.State_Selected:
+            background = QColor(self.palette_tokens["selected"])
+        painter.fillRect(option.rect, background)
+
+        bar_rect = QRectF(
+            option.rect.left() + 10,
+            option.rect.center().y() - 4,
+            max(24, option.rect.width() - 20),
+            8,
+        )
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(self.palette_tokens["row_alt"] if index.row() % 2 == 0 else self.palette_tokens["border"]))
+        painter.drawRoundedRect(bar_rect, 4, 4)
+
+        if pct > 0:
+            fill_w = max(8.0, bar_rect.width() * (pct / 100.0))
+            fill_rect = QRectF(bar_rect.left(), bar_rect.top(), min(fill_w, bar_rect.width()), bar_rect.height())
+            painter.setBrush(QColor(self.palette_tokens["accent"]))
+            painter.drawRoundedRect(fill_rect, 4, 4)
+        painter.restore()
+
+
 class Badge(QWidget):
     """Inline status pill used outside tables (license, engine, cookies)."""
 

@@ -24,12 +24,17 @@ Temp/
 *.sln.docstates
 
 # Python runtime environment & caches
+.venv/
+venv/
 Python/*
 !Python/nebula/
 !Python/nebula_engine.py
 **/__pycache__/
 *.py[cod]
 *$py.class
+_pyinstaller_build/
+dist/
+TanzeelDesktop.exe
 
 # Android build outputs
 NebulaMobileAndroid/.gradle/

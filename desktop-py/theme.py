@@ -116,10 +116,11 @@ def kind_for_state(state: str) -> str:
     }.get((state or "").upper(), "info")
 
 
-def qss(p: dict, family: str | None = None) -> str:
+def qss(p: dict, family: str | None = None, font_offset: int = 0) -> str:
     font = family or resolve_family()
+    base_pt = 10 + font_offset
     return f"""
-* {{ font-family: '{font}'; font-size: 10pt; }}
+* {{ font-family: '{font}'; font-size: {base_pt}pt; }}
 QWidget {{ background: {p['bg']}; color: {p['text']}; }}
 QMainWindow, QDialog {{ background: {p['bg']}; }}
 
@@ -149,7 +150,7 @@ QLabel#StatTitle {{ color: {p['muted']}; font-size: 9pt; font-weight: 600; }}
 QFrame#Card {{
     background: {p['card']}; border: 1px solid {p['border']}; border-radius: 12px;
 }}
-QFrame#Card QWidget, QFrame#StatCard QWidget {{ background: transparent; }}
+QFrame#Card QLabel, QFrame#StatCard QLabel {{ background: transparent; }}
 QFrame#Card QComboBox, QFrame#Card QLineEdit, QFrame#Card QPlainTextEdit {{ background: {p['input']}; }}
 QFrame#Card QTableWidget, QFrame#Card QTableView {{ background: {p['card']}; }}
 QFrame#Card QProgressBar {{ background: {p['row_alt']}; }}
@@ -218,4 +219,8 @@ QCheckBox {{ spacing: 8px; }}
 QMenu {{ background: {p['card']}; border: 1px solid {p['border']}; border-radius: 8px; padding: 6px; }}
 QMenu::item {{ padding: 6px 18px; border-radius: 6px; }}
 QMenu::item:selected {{ background: {p['selected']}; }}
+QListWidget {{ background: {p['card']}; border: 1px solid {p['border']}; border-radius: 12px; padding: 8px; outline: none; }}
+QListWidget::item {{ border-radius: 8px; padding: 6px; }}
+QListWidget::item:selected {{ background: {p['selected']}; color: {p['text']}; border: 1px solid {p['accent']}; }}
+QSplitter::handle {{ background: {p['border']}; }}
 """
