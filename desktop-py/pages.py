@@ -605,7 +605,11 @@ class OverviewPage(Page):
         self.queued = StatCard("Queued")
         self.completed = StatCard("Completed")
         self.ready = StatCard("Engine")
-        self.add_layout(row(self.active, self.queued, self.completed, self.ready, 1))
+        stats = QHBoxLayout()
+        stats.setSpacing(10)
+        for card in (self.active, self.queued, self.completed, self.ready):
+            stats.addWidget(card, 1)
+        self.add_layout(stats)
 
         engine = Card("Media engine")
         self.engine_info = QLabel("Checking media engine…")
