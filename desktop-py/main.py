@@ -67,6 +67,7 @@ class MainWindow(QMainWindow):
         self._tick = 0
         self._quitting = False
         self._last_clipboard = ""
+        self._last_queued_url = ""
         self._job_states: dict[str, str] = {}
         self.prefs = preferences.Preferences()
         self._dark = bool(self.prefs.get("dark"))
@@ -212,11 +213,16 @@ class MainWindow(QMainWindow):
         self._last_clipboard = text
         if not (text.startswith("http://") or text.startswith("https://")):
             return
+        # Copying the same link twice must not raise a duplicate warning each time.
+        if text == self._last_queued_url:
+            return
         try:
             job = api.create_job(Url=text)
         except api.ApiError as error:
+            self._last_queued_url = text
             self._toast(f"Clipboard download skipped: {error}", "warning")
             return
+        self._last_queued_url = text
         self._toast(f"Clipboard download queued: {job.get('title') or text}", "success")
         self.queue.refresh(force=True)
 

@@ -17,7 +17,6 @@ from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication
 
 import api
