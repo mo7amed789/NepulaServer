@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 import api
 import theme
+from components import SegmentedTabs
 from widgets import Badge, Card, StatCard, StatusPillDelegate, Switch, row
 
 FORMATS = ["mp4", "mp3"]
@@ -95,6 +96,7 @@ class Page(QScrollArea):
 
 class DownloadPage(Page):
     queued = Signal(dict)
+    notify = Signal(str, str)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__("New download", "Save video and audio to your computer.", parent)
@@ -263,7 +265,7 @@ class DownloadPage(Page):
             self.start_button.setEnabled(False)
             job = api.create_job(**options)
         except api.ApiError as error:
-            QMessageBox.warning(self, "Download failed", str(error))
+            self.notify.emit(str(error), "danger")
             return
         finally:
             self.start_button.setEnabled(True)
@@ -276,6 +278,7 @@ class DownloadPage(Page):
 
 
 class DownloadsPage(Page):
+    notify = Signal(str, str)
     def __init__(self, parent: QWidget | None = None):
         super().__init__("Downloads", "Your queue, progress, and saved media in one place.", parent)
         self._rows: list[dict] = []
@@ -465,8 +468,9 @@ class DownloadsPage(Page):
             return
         try:
             api.cancel(self._selected_id)
+            self.notify.emit("Download canceled.", "warning")
         except api.ApiError as error:
-            QMessageBox.warning(self, "Cancel failed", str(error))
+            self.notify.emit(str(error), "danger")
         self.refresh(force=True)
 
     def _open_selected(self, folder: bool) -> None:
@@ -494,12 +498,14 @@ class DownloadsPage(Page):
             return
         try:
             api.clear_history()
+            self.notify.emit("History cleared.", "success")
         except api.ApiError as error:
-            QMessageBox.warning(self, "Delete failed", str(error))
+            self.notify.emit(str(error), "danger")
         self.refresh(force=True)
 
 
 class ImagesPage(Page):
+    notify = Signal(str, str)
     def __init__(self, parent: QWidget | None = None):
         super().__init__("Images", "Find images on a page and save the ones you want.", parent)
         self.runner = None
@@ -589,6 +595,7 @@ class ImagesPage(Page):
             except api.ApiError as error:
                 self.status.setText(str(error))
         self.status.setText(f"Saved {saved} images to {target}")
+        self.notify.emit(f"Saved {saved} images.", "success")
 
 
 class OverviewPage(Page):
@@ -664,18 +671,60 @@ class OverviewPage(Page):
 
 class SettingsPage(Page):
     theme_changed = Signal(bool)
+    accent_changed = Signal(str)
+    font_changed = Signal(str)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__("Settings", "Make Tanzeel work the way you do.", parent)
-        behaviour = Card("Desktop behaviour")
+        self._accent = "teal"
+
+        self.tabs = SegmentedTabs(["Appearance", "Your files", "License"])
+        self.tabs.changed.connect(self._show_section)
+        self.add(self.tabs)
+
+        # -- appearance ------------------------------------------------------
+        behaviour = Card("Appearance")
         self.dark = Switch("Use dark mode")
         self.dark.checkedChanged = self.theme_changed.emit
+        behaviour.add(self.dark)
+
+        accent_row = QHBoxLayout()
+        accent_row.setSpacing(10)
+        accent_label = QLabel("Accent colour")
+        accent_label.setMinimumWidth(150)
+        accent_row.addWidget(accent_label)
+        self.accent_buttons: dict[str, QPushButton] = {}
+        for key, entry in theme.ACCENTS.items():
+            chip = QPushButton(entry["label"])
+            chip.setCheckable(True)
+            chip.setCursor(Qt.PointingHandCursor)
+            chip.setToolTip(entry["label"])
+            chip.clicked.connect(lambda _=False, name=key: self._pick_accent(name))
+            accent_row.addWidget(chip)
+            self.accent_buttons[key] = chip
+        accent_row.addStretch(1)
+        behaviour.add_layout(accent_row)
+
+        font_row = QHBoxLayout()
+        font_label = QLabel("Font size")
+        font_label.setMinimumWidth(150)
+        font_row.addWidget(font_label)
+        self.font_size = QComboBox()
+        for key, label in theme.FONT_SCALE_LABELS.items():
+            self.font_size.addItem(label, key)
+        self.font_size.currentIndexChanged.connect(
+            lambda _: self.font_changed.emit(self.font_size.currentData()))
+        font_row.addWidget(self.font_size)
+        font_row.addStretch(1)
+        behaviour.add_layout(font_row)
+
         self.tray = Switch("Keep running in the system tray when I close the window")
         self.tray.setChecked(True)
-        behaviour.add(self.dark)
         behaviour.add(self.tray)
+        self.appearance_card = behaviour
         self.add(behaviour)
 
+        # -- files -----------------------------------------------------------
         files = Card("Your files")
         self.folder_label = QLabel("—")
         self.folder_label.setObjectName("Muted")
@@ -685,10 +734,12 @@ class SettingsPage(Page):
         open_downloads.clicked.connect(lambda: _open_path(self.folder_label.text()))
         open_logs = QPushButton("Open logs")
         open_logs.clicked.connect(lambda: _open_path(os.path.join(
-            os.environ.get("ProgramData", "C:\\ProgramData"), "Tanzeel", "logs")))
+            os.environ.get("ProgramData", "C:%s" % os.sep + "ProgramData"), "Tanzeel", "logs")))
         files.add_layout(row(open_downloads, open_logs, 1))
+        self.files_card = files
         self.add(files)
 
+        # -- license ---------------------------------------------------------
         license_card = Card("License & Activation")
         self.license_badge = Badge("Checking…", "info")
         license_card.add(self.license_badge)
@@ -696,8 +747,40 @@ class SettingsPage(Page):
         self.license_detail.setObjectName("Muted")
         self.license_detail.setWordWrap(True)
         license_card.add(self.license_detail)
+        self.license_card = license_card
         self.add(license_card)
         self.finish()
+        self._show_section(0)
+        self._sync_accents()
+
+    # -- sections -------------------------------------------------------------
+    def _show_section(self, index: int) -> None:
+        cards = (self.appearance_card, self.files_card, self.license_card)
+        for position, card in enumerate(cards):
+            card.setVisible(position == index)
+
+    def _pick_accent(self, key: str) -> None:
+        self._accent = key
+        self._sync_accents()
+        self.accent_changed.emit(key)
+
+    def _sync_accents(self) -> None:
+        for key, chip in self.accent_buttons.items():
+            entry = theme.ACCENTS[key]
+            chip.setChecked(key == self._accent)
+            chip.setStyleSheet(
+                f"QPushButton {{ border: 2px solid {entry['accent']}; border-radius: 15px;"
+                f" padding: 5px 12px; background: "
+                + (entry["accent"] if key == self._accent else "transparent")
+                + f"; color: {'#FFFFFF' if key == self._accent else entry['accent']}; }}"
+            )
+
+    def set_palette_tokens(self, palette: dict) -> None:
+        self.license_badge.set_palette_tokens(palette)
+        self.tabs.set_palette_tokens(palette)
+        self.dark.set_palette_tokens(palette)
+        self.tray.set_palette_tokens(palette)
+        self._sync_accents()
 
     def refresh(self) -> None:
         try:
@@ -711,10 +794,10 @@ class SettingsPage(Page):
                                       "success" if licensed else "danger")
         configured = status.get("licensingConfigured")
         self.license_detail.setText(
-            f"Machine hash  {status.get('machineHash') or '—'}\n"
-            f"Licensing server  {'configured' if configured else 'not configured (Licensing:BaseUrl)'}\n"
-            f"Local IP  {status.get('localIp') or '—'} : {status.get('port') or 5000}"
+            "Machine hash  " + str(status.get('machineHash') or '—') + "\n"
+            + "Licensing server  " + ('configured' if configured else 'not configured (Licensing:BaseUrl)') + "\n"
+            + "Local IP  " + str(status.get('localIp') or '—') + " : " + str(status.get('port') or 5000)
         )
-        downloads = os.path.join(os.environ.get("ProgramData", "C:\\ProgramData"),
+        downloads = os.path.join(os.environ.get("ProgramData", "C:%s" % os.sep + "ProgramData"),
                                  "Tanzeel", "Downloads")
         self.folder_label.setText(downloads)

@@ -87,3 +87,23 @@ The server rate-limits traffic per IP (100 requests / 60 s by default,
 `RateLimiting:PermitLimit`). The client therefore polls one active download per
 2.5 s tick (round-robin) and does a full refresh every 12.5 s, which stays near
 50 requests/minute even with a long queue.
+
+## Pharmacy parity: accents, navigation, animation
+
+Matched to `Pharmacy-App` behaviour:
+
+- **Four accents** (`teal`, `blue`, `green`, `violet`) from `theme.ACCENTS`, each
+  carrying its own accent/hover and header shades. Pick one under
+  Settings → Appearance; the whole app re-themes immediately, exactly like the
+  pharmacy app's accent picker.
+- **NavigationView layout**: TOP items plus Settings pinned to the bottom, an
+  animated selection pill (180 ms `OutCubic`), and automatic collapse to an
+  icon rail below 1100 px — the pharmacy app's `setMinimumExpandWidth(1100)`.
+- **Segmented tabs** on the Settings page (Appearance / Your files / License)
+  with a sliding pill indicator.
+- **InfoBar-style toasts** for success and error feedback, plus page cross-fades
+  on navigation.
+- **Font scale** (Normal / Large / Extra large) applied to the whole app.
+
+All animation durations are 170–220 ms with `OutCubic`/`InOutQuad`, matching the
+Fluent feel of qfluentwidgets.

@@ -73,6 +73,28 @@ DARK = {
 
 STATUS_KINDS = ("success", "warning", "danger", "info", "muted")
 
+# The pharmacy app's four selectable accents, including their header shades.
+ACCENTS = {
+    "teal":   {"label": "Teal (default)", "accent": "#0D9488", "hover": "#14B8A6", "header": "#0B3B39", "header2": "#082B2A"},
+    "blue":   {"label": "Electric blue",  "accent": "#3B82F6", "hover": "#60A5FA", "header": "#1E3A8A", "header2": "#172554"},
+    "green":  {"label": "Emerald",        "accent": "#10B981", "hover": "#34D399", "header": "#064E3B", "header2": "#022C22"},
+    "violet": {"label": "Violet",         "accent": "#8B5CF6", "hover": "#A78BFA", "header": "#4C1D95", "header2": "#2E1065"},
+}
+
+FONT_SCALES = {"normal": 0, "large": 1, "xlarge": 2}
+FONT_SCALE_LABELS = {"normal": "Normal", "large": "Large", "xlarge": "Extra large"}
+
+
+def palette(theme_name: str = "light", accent: str = "teal") -> dict:
+    """Base palette plus the selected accent, exactly like ui_theme.palette()."""
+    base = dict(DARK if theme_name == "dark" else LIGHT)
+    chosen = ACCENTS.get(str(accent or "teal"), ACCENTS["teal"])
+    base["accent"] = chosen["accent"]
+    base["accent_hover"] = chosen["hover"]
+    base["header"] = chosen["header"]
+    base["header2"] = chosen["header2"]
+    return base
+
 
 def status_colors(kind: str, palette: dict) -> tuple[str, str]:
     table = {

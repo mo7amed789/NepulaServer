@@ -14,15 +14,18 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QPushButton, QStackedWidget,
-    QStyle, QSystemTrayIcon, QVBoxLayout, QWidget,
+    QApplication, QFrame, QHBoxLayout, QMainWindow, QStackedWidget, QStyle, QVBoxLayout, QWidget,
 )
 
 import api
+import components
 import theme
+from components import SidebarNav, Toast, fade_in
 from pages import DownloadPage, DownloadsPage, ImagesPage, OverviewPage, SettingsPage
+
+NAV_ITEMS = ["↓   New download", "≡   Downloads", "▧   Images", "◷   Overview"]
 
 
 class TaskSignals(QObject):
@@ -54,10 +57,12 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("Tanzeel — Media Downloader")
         self.resize(1180, 730)
-        self.setMinimumSize(960, 640)
+        self.setMinimumSize(860, 600)
         self._pool = QThreadPool.globalInstance()
-        self._palette = theme.LIGHT
         self._dark = False
+        self._accent = "teal"
+        self._font_scale = "normal"
+        self._palette = theme.palette("light", self._accent)
         self._tick = 0
 
         root = QWidget()
@@ -65,12 +70,14 @@ class MainWindow(QMainWindow):
         layout = QHBoxLayout(root)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        layout.addWidget(self._build_sidebar())
+
+        self.nav = SidebarNav(NAV_ITEMS, ["⚙   Settings"])
+        self.nav.setFixedWidth(components.NAV_FULL_WIDTH)
+        self.nav.changed.connect(self._navigate)
+        layout.addWidget(self.nav)
         layout.addWidget(self._build_content(), 1)
 
-        self._status = QLabel("Starting media engine…")
-        self.statusBar().addWidget(self._status)
-
+        self.statusBar().showMessage("Starting media engine…")
         self._timer = QTimer(self)
         # 2.5s live ticks with one progress call each, plus a full refresh every
         # 12.5s, keeps the client near 50 requests/minute: the server's limiter
@@ -79,74 +86,37 @@ class MainWindow(QMainWindow):
         self._timer.timeout.connect(self._on_tick)
         self._timer.start()
         self._navigate(0)
+        self._apply_theme()
         QTimer.singleShot(200, self._refresh_all)
 
     # -- construction ---------------------------------------------------------
-    def _build_sidebar(self) -> QWidget:
-        sidebar = QFrame()
-        sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(236)
-        column = QVBoxLayout(sidebar)
-        column.setContentsMargins(20, 26, 16, 18)
-        column.setSpacing(6)
-
-        brand = QLabel("↓  Tanzeel")
-        brand.setObjectName("Brand")
-        sub = QLabel("Media Downloader")
-        sub.setObjectName("BrandSub")
-        section = QLabel("WORKSPACE")
-        section.setObjectName("BrandSection")
-        column.addWidget(brand)
-        column.addWidget(sub)
-        column.addSpacing(18)
-        column.addWidget(section)
-        column.addSpacing(6)
-
-        self._nav_buttons: list[QPushButton] = []
-        entries = [
-            ("↓   New download", "New download"),
-            ("≡   Downloads", "Downloads"),
-            ("▧   Images", "Images"),
-            ("◷   Overview", "Overview"),
-            ("⚙   Settings", "Settings"),
-        ]
-        for index, (label, _page) in enumerate(entries):
-            button = QPushButton(label)
-            button.setCheckable(True)
-            button.setCursor(Qt.PointingHandCursor)
-            button.clicked.connect(lambda _checked=True, i=index: self._navigate(i))
-            column.addWidget(button)
-            self._nav_buttons.append(button)
-        column.addStretch(1)
-
-        hint = QLabel("Ctrl+1…5  jump between pages")
-        hint.setObjectName("BrandSub")
-        self.sidebar_status = QLabel("●  Engine starting")
-        self.sidebar_status.setObjectName("BrandSub")
-        column.addWidget(hint)
-        column.addWidget(self.sidebar_status)
-        return sidebar
-
     def _build_content(self) -> QWidget:
-        content = QFrame()
-        content.setObjectName("Content")
-        layout = QVBoxLayout(content)
+        self.content = QFrame()
+        self.content.setObjectName("Content")
+        layout = QVBoxLayout(self.content)
         layout.setContentsMargins(0, 0, 0, 0)
 
         self.stack = QStackedWidget()
         self.downloads = DownloadPage()
         self.downloads.queued.connect(self._on_queued)
         self.downloads.runner = self._run_async
+        self.downloads.notify.connect(self._toast)
         self.queue = DownloadsPage()
+        self.queue.notify.connect(self._toast)
         self.images = ImagesPage()
         self.images.runner = self._run_async
+        self.images.notify.connect(self._toast)
         self.overview = OverviewPage()
         self.settings = SettingsPage()
         self.settings.theme_changed.connect(self._set_dark)
+        self.settings.accent_changed.connect(self._set_accent)
+        self.settings.font_changed.connect(self._set_font_scale)
         for page in (self.downloads, self.queue, self.images, self.overview, self.settings):
             self.stack.addWidget(page)
         layout.addWidget(self.stack)
-        return content
+
+        self.toast = Toast(self.content)
+        return self.content
 
     # -- behaviour ------------------------------------------------------------
     def _run_async(self, work, on_done, on_error) -> None:
@@ -155,24 +125,51 @@ class MainWindow(QMainWindow):
         self._pool.start(task)
 
     def _navigate(self, index: int) -> None:
+        changed = self.stack.currentIndex() != index
         self.stack.setCurrentIndex(index)
-        for position, button in enumerate(self._nav_buttons):
-            button.setChecked(position == index)
+        self.nav.set_index(index)
+        if changed:
+            fade_in(self.stack.currentWidget())
+
+    def _toast(self, message: str, kind: str = "info") -> None:
+        self.toast.show_message(message, kind)
+        self.statusBar().showMessage(message, 4000)
 
     def _on_queued(self, job: dict) -> None:
-        self._status.setText(f"Queued: {job.get('title') or job.get('url') or 'download'}")
+        self._toast(f"Queued: {job.get('title') or job.get('url') or 'download'}", "success")
         self.queue.refresh(force=True)
         self._navigate(1)
 
     def _set_dark(self, dark: bool) -> None:
         self._dark = dark
-        self._palette = theme.DARK if dark else theme.LIGHT
-        QApplication.instance().setStyleSheet(theme.qss(self._palette))
+        self._apply_theme()
+
+    def _set_accent(self, accent: str) -> None:
+        if accent in theme.ACCENTS:
+            self._accent = accent
+            self._apply_theme()
+            self._toast(f"Accent: {theme.ACCENTS[accent]['label']}", "success")
+
+    def _set_font_scale(self, scale: str) -> None:
+        self._font_scale = scale if scale in theme.FONT_SCALES else "normal"
+        self._apply_theme()
+
+    def _apply_theme(self) -> None:
+        self._palette = theme.palette("dark" if self._dark else "light", self._accent)
+        application = QApplication.instance()
+        font = application.font()
+        family = theme.resolve_family()
+        font.setFamilies([family, "Segoe UI", "Tahoma"])
+        font.setPointSizeF(10 + theme.FONT_SCALES.get(self._font_scale, 0))
+        application.setFont(font)
+        application.setStyleSheet(theme.qss(self._palette))
+        self.nav.set_palette_tokens(self._palette)
+        self.toast.set_palette_tokens(self._palette)
+        self.queue.set_palette_tokens(self._palette)
+        self.settings.set_palette_tokens(self._palette)
         for widget in (self.downloads.fast, self.downloads.playlist, self.downloads.vocals,
                        self.settings.dark, self.settings.tray):
             widget.set_palette_tokens(self._palette)
-        self.queue.set_palette_tokens(self._palette)
-        self.settings.license_badge.set_palette_tokens(self._palette)
 
     def _on_tick(self) -> None:
         self._tick += 1
@@ -185,14 +182,23 @@ class MainWindow(QMainWindow):
 
     def _refresh_all(self) -> None:
         ready = api.server_ready()
-        self.sidebar_status.setText("●  Engine ready" if ready else "●  Engine starting…")
-        self._status.setText("Connected to the local media engine." if ready
-                             else "Waiting for the media engine to start…")
+        self.nav.set_status("●  Engine ready" if ready else "●  Engine starting…")
+        self.statusBar().showMessage("Connected to the local media engine." if ready
+                                     else "Waiting for the media engine to start…")
         if not ready:
             return
         self.queue.refresh()
         self.overview.refresh()
         self.settings.refresh()
+
+    # -- window ---------------------------------------------------------------
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        collapsed = self.width() < components.NAV_COLLAPSE_WIDTH
+        self.nav.set_collapsed(collapsed)
+        self.nav.setFixedWidth(components.NAV_RAIL_WIDTH if collapsed else components.NAV_FULL_WIDTH)
+        if getattr(self, "toast", None) and self.toast.isVisible():
+            self.toast.move(max(12, (self.content.width() - self.toast.width()) // 2), 16)
 
     def keyPressEvent(self, event) -> None:  # noqa: N802
         if event.modifiers() & Qt.ControlModifier and Qt.Key_1 <= event.key() <= Qt.Key_5:
@@ -213,7 +219,7 @@ def main() -> int:
     font.setFamilies([family, "Segoe UI", "Tahoma"])
     font.setPointSizeF(10)
     application.setFont(font)
-    application.setStyleSheet(theme.qss(theme.LIGHT, family))
+    application.setStyleSheet(theme.qss(theme.palette("light", "teal")))
 
     window = MainWindow()
     icon = QIcon.fromTheme("download")
