@@ -1,11 +1,13 @@
-using System.Text.Encodings.Web;
+﻿using System.Text.Encodings.Web;
 using System.Text.Json;
+using Microsoft.Extensions.Options;
 using NebulaServer.Helpers;
 using NebulaServer.Hubs;
 using NebulaServer.Models.Pairing;
 using NebulaServer.Services;
 using NebulaServer.Services.Core;
 using NebulaServer.Services.Pairing;
+using NebulaServer.Services.Licensing;
 using NebulaServer.Services.Server;
 using QRCoder;
 namespace NebulaServer.Web;
@@ -81,6 +83,7 @@ public static class EndpointRouteBuilderExtensions
             SystemInfoService sysInfo,
             ServerStateService serverState,
             LicenseService licenseService,
+            LicensingUrlSettings urlSettings,
             IPairingService pairingService,
             CancellationToken ct) =>
         {
@@ -101,10 +104,104 @@ public static class EndpointRouteBuilderExtensions
                 port = sysInfo.Port,
                 isLicensed = state.IsLicensed,
                 licensingConfigured = licenseService.IsLicensingServerConfigured,
+                licensingBaseUrl = urlSettings.BaseUrl,
                 machineHash = licenseService.MachineHash,
                 qrPayload
             }, embedJsonOptions, contentType: "application/json", statusCode: 200);
         });
+        // ---- licensing base URL (v: editable at runtime) ----
+        // A URL that differed from the licensing server by scheme, port or a
+        // trailing slash used to fail deep inside activation with no clue about
+        // which part was wrong. These endpoints normalise the value, save it for
+        // the next start, and prove the link works before it is relied on.
+        app.MapGet("/api/setup/licensing", (
+            LicensingUrlSettings urlSettings,
+            LicenseService licenseService) =>
+        {
+            return Results.Json(new
+            {
+                configured = licenseService.IsLicensingServerConfigured,
+                baseUrl = urlSettings.BaseUrl,
+                source = urlSettings.Source,
+                appSettingsValue = urlSettings.ConfiguredInAppSettings,
+                licensingServerHint = new
+                {
+                    https = "https://localhost:7087",
+                    http = "https://localhost:5244"
+                }
+            }, embedJsonOptions, contentType: "application/json", statusCode: 200);
+        });
+
+        app.MapPost("/api/setup/licensing", async (
+            HttpContext context,
+            LicensingUrlSettings urlSettings,
+            IOptions<LicensingOptions> licensingOptions,
+            CancellationToken ct) =>
+        {
+            using var reader = new StreamReader(context.Request.Body);
+            var body = await reader.ReadToEndAsync(ct);
+
+            string? requested = null;
+            var force = false;
+            try
+            {
+                var data = JsonSerializer.Deserialize<JsonElement>(body);
+                if (data.ValueKind == JsonValueKind.Object)
+                {
+                    if (data.TryGetProperty("baseUrl", out var prop) && prop.ValueKind == JsonValueKind.String)
+                    {
+                        requested = prop.GetString();
+                    }
+                    if (data.TryGetProperty("force", out var forceProp) && forceProp.ValueKind == JsonValueKind.True)
+                    {
+                        force = true;
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                var bad = NebulaServer.Services.Errors.ErrorCatalog.FromStatusCode(400, context,
+                    "The JSON body could not be parsed. Send { \"baseUrl\": \"https://host:port\" }.");
+                return Results.Json(bad, statusCode: bad.Error.Status);
+            }
+
+            // 1. normalise what was typed (scheme, port, trailing slash)
+            var edit = LicensingUrlSettings.Normalize(requested);
+            if (!edit.Ok)
+            {
+                return Results.Json(new
+                {
+                    success = false,
+                    error = edit.Error,
+                    notes = edit.Notes,
+                    baseUrl = urlSettings.BaseUrl
+                }, embedJsonOptions, contentType: "application/json", statusCode: 400);
+            }
+
+            // 2. prove the link works before replacing a working URL, so a typo
+            //    cannot take licensing down. "force" saves anyway (server offline).
+            var probe = await urlSettings.ProbeAsync(edit.Value!, licensingOptions.Value.AllowInvalidCertificate, ct);
+            var saved = probe.Ok || force;
+            if (saved)
+            {
+                urlSettings.Persist(edit.Value!);
+            }
+
+            return Results.Json(new
+            {
+                success = probe.Ok,
+                saved,
+                baseUrl = saved ? urlSettings.BaseUrl : urlSettings.BaseUrl,
+                candidate = edit.Value,
+                normalized = edit.Value,
+                notes = edit.Notes,
+                reachable = probe.Ok,
+                detail = probe.Detail,
+                httpStatus = probe.Status,
+                source = urlSettings.Source
+            }, embedJsonOptions, contentType: "application/json", statusCode: probe.Ok ? 200 : 502);
+        });
+
         app.MapPost("/api/setup/license", async (
             HttpContext context,
             LicenseService licenseService,

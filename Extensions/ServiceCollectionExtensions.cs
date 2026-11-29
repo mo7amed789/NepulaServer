@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Configuration;
@@ -136,6 +136,8 @@ namespace NebulaServer.Extensions
                               ?? new LicensingOptions();
                 return Options.Create(options);
             });
+            // Runtime-editable licensing base URL (setup page + /api/setup/licensing).
+            services.AddSingleton<LicensingUrlSettings>();
             services.AddSingleton<LicensingClient>();
 
             services.AddSingleton<LicenseService>();

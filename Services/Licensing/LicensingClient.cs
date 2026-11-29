@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -30,12 +30,17 @@ public sealed class LicensingClient : IDisposable
     private string? _publicKeyPem;
     private LicenseBinding? _binding;
 
+    private readonly LicensingUrlSettings _urlSettings;
+    private string _httpBase = "";
+
     public LicensingClient(
         IOptions<LicensingOptions> options,
+        LicensingUrlSettings urlSettings,
         ILogger<LicensingClient> logger,
         SystemInfoService systemInfo)
     {
         _options = options.Value;
+        _urlSettings = urlSettings;
         _logger = logger;
         _systemInfo = systemInfo;
         _machineHash = new Lazy<string>(ResolveMachineHash);
@@ -46,14 +51,39 @@ public sealed class LicensingClient : IDisposable
 
         _http = new HttpClient(handler)
         {
-            BaseAddress = Uri.TryCreate(_options.BaseUrl, UriKind.Absolute, out var baseUri)
-                ? baseUri
-                : new Uri("http://localhost"),
             Timeout = TimeSpan.FromSeconds(Math.Clamp(_options.RequestTimeoutSeconds, 3, 120))
         };
+        ApplyBaseUrl();
     }
 
-    public bool IsConfigured => _options.IsConfigured;
+    /// <summary>
+    /// Point the shared HttpClient at the configured licensing server. Called on
+    /// construction and again whenever the URL is changed from the setup page,
+    /// so a corrected URL takes effect without restarting the media server.
+    /// </summary>
+    private void ApplyBaseUrl()
+    {
+        var url = _urlSettings.BaseUrl;
+        if (string.Equals(url, _httpBase, StringComparison.Ordinal))
+            return;
+
+        _httpBase = url;
+        _http.BaseAddress = Uri.TryCreate(url, UriKind.Absolute, out var baseUri)
+            ? baseUri
+            : null;
+        // The public key is bound to the server we talk to: a different server
+        // means a different keypair, so the cached PEM must not be reused.
+        _publicKeyPem = null;
+    }
+
+    public bool IsConfigured
+    {
+        get
+        {
+            ApplyBaseUrl();
+            return _urlSettings.IsConfigured;
+        }
+    }
 
     public string MachineHash => _machineHash.Value;
 
@@ -74,7 +104,7 @@ public sealed class LicensingClient : IDisposable
         ? "1.0.0"
         : _options.NebulaVersion.Trim();
 
-    public string BaseUrl => _options.BaseUrl;
+    public string BaseUrl => _urlSettings.BaseUrl;
 
     /// <summary>Activation data persisted locally, if any.</summary>
     public LicenseBinding? Binding => _binding ??= LicenseBindingStore.Load();
@@ -292,6 +322,7 @@ public sealed class LicensingClient : IDisposable
     private async Task<(ApiEnvelope<T>? Envelope, string? Error, bool ReachedServer)> PostAsync<T>(
         string path, object request, CancellationToken ct)
     {
+        ApplyBaseUrl();
         try
         {
             using var response = await _http.PostAsJsonAsync(path, request, JsonOptions, ct);
@@ -445,6 +476,7 @@ public sealed class LicensingClient : IDisposable
 
         try
         {
+            ApplyBaseUrl();
             var pem = _http.GetStringAsync("api/client/public-key").GetAwaiter().GetResult().Trim();
             if (pem.Contains("BEGIN", StringComparison.Ordinal))
             {

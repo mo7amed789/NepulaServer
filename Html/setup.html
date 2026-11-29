@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en" dir="ltr">
 <head>
     <meta charset="UTF-8">
@@ -100,6 +100,25 @@
                 </div>
             </div>
 
+
+            <!-- Licensing server link: editable here, no appsettings.json edit or restart -->
+            <div id="licensingLinkSection">
+                <div class="mt-4">
+                    <h3 style="font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 12px;">Licensing Server URL</h3>
+                    <p style="color: var(--text-secondary); margin-bottom: 12px; font-size: 0.875rem;">
+                        عنوان خادم التراخيص (NebulaLicensingServer). أدخل العنوان ثم اضغط «حفظ واختبار» — يُصحَّح تلقائياً
+                        (البروتوكول والمنفذ والشرطة الأخيرة) ويُختبر قبل الاعتماد عليه.
+                        <br>افتراضي: <code>https://localhost:7087</code> (HTTPS) أو <code>http://localhost:5244</code>.
+                    </p>
+                    <div class="form-group" style="display:flex; gap:8px; align-items:center;">
+                        <input type="text" id="licensingBaseUrl" class="form-control" placeholder="https://localhost:7087"
+                               autocomplete="off" spellcheck="false" style="flex:1;">
+                        <button type="button" class="btn btn-primary" id="btnSaveLicensingUrl">حفظ واختبار</button>
+                    </div>
+                    <div id="licensingUrlResult" class="error-message" style="display:none;"></div>
+                    <p id="licensingUrlSource" style="color: var(--text-muted); font-size: 0.75rem; margin-top: 6px;"></p>
+                </div>
+            </div>
             <div id="licenseSection">
                 <div class="mt-4">
                     <h3 style="font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 12px;">License Activation</h3>
@@ -249,7 +268,7 @@
                     applySetupStatus(data);
                 } else if (data.licensingConfigured === false) {
                     const errorDiv = document.getElementById('licenseError');
-                    errorDiv.textContent = 'Licensing:BaseUrl is empty in appsettings.json. Configure the licensing server URL and restart.';
+                    errorDiv.textContent = 'لم يُضبط عنوان خادم التراخيص بعد: املأ الحقل أعلاه واضغط «حفظ واختبار».';
                     errorDiv.style.display = 'block';
                 }
             } catch (_) { }
@@ -290,6 +309,70 @@
                 btn.textContent = 'Activate License';
             }
         }
+
+
+        // ---- licensing server URL (normalised + tested, no restart needed) ----
+        async function loadLicensingUrl() {
+            try {
+                const res = await fetch('/api/setup/licensing');
+                if (!res.ok) return;
+                const data = await res.json();
+                const input = document.getElementById('licensingBaseUrl');
+                const src = document.getElementById('licensingUrlSource');
+                if (input && !input.value) input.value = data.baseUrl || '';
+                if (src) {
+                    src.textContent = data.configured
+                        ? 'محفوظ من: ' + (data.source === 'saved' ? 'إعدادات هذه الأداة' : 'appsettings.json')
+                        : 'لم يُضبط بعد — أدخل العنوان أعلاه.';
+                }
+            } catch (_) { }
+        }
+
+        function showLicensingResult(ok, text, notes) {
+            const box = document.getElementById('licensingUrlResult');
+            if (!box) return;
+            const extra = (notes && notes.length) ? ' — ' + notes.join('، ') : '';
+            box.textContent = text + extra;
+            box.style.color = ok ? 'var(--success)' : 'var(--danger)';
+            box.style.display = 'block';
+        }
+
+        async function saveLicensingUrl() {
+            const btn = document.getElementById('btnSaveLicensingUrl');
+            const input = document.getElementById('licensingBaseUrl');
+            const url = (input.value || '').trim();
+            btn.disabled = true;
+            btn.textContent = 'جارٍ الاختبار...';
+            try {
+                const res = await fetch('/api/setup/licensing', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ baseUrl: url })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.success) {
+                    if (input.value !== data.baseUrl) input.value = data.baseUrl;
+                    showLicensingResult(true, 'تم الحفظ والاتصال ناجح: ' + data.baseUrl, data.notes);
+                    loadSetupStatus();
+                } else {
+                    showLicensingResult(false, data.error || data.detail || 'فشل الحفظ أو الاتصال.', data.notes);
+                    if (data.baseUrl) input.value = data.baseUrl;
+                }
+            } catch (err) {
+                showLicensingResult(false, 'تعذّر إرسال الطلب: ' + err.message, null);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'حفظ واختبار';
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            const b = document.getElementById('btnSaveLicensingUrl');
+            if (b) b.addEventListener('click', saveLicensingUrl);
+            const i = document.getElementById('licensingBaseUrl');
+            if (i) i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveLicensingUrl(); } });
+            loadLicensingUrl();
+        });
 
         initSetupPage();
     </script>

@@ -1,4 +1,4 @@
-# NepulaServer
+﻿# NepulaServer
 
 NepulaServer is a self-hosted media management backend built with ASP.NET Core. It provides a reliable API and web dashboard for media extraction, download queues, streaming transfers, device pairing, image retrieval, health monitoring, and license-aware deployments.
 
@@ -245,4 +245,32 @@ No open-source license has been declared in this repository. All rights are rese
 ## Maintainer
 
 Maintained by [Mohamed Jamal](https://github.com/mo7amed789).
+
+## Licensing server base URL (editable at runtime)
+
+`Licensing:BaseUrl` no longer has to be typed into `appsettings.json` and followed
+by a restart, and a value that differs from the server by scheme, port or a
+trailing slash is normalised instead of failing later with an opaque mismatch.
+
+- **Setup page** (`/setup`): "Licensing Server URL" field with **Save & Test**.
+- `GET /api/setup/licensing` — effective URL, where it comes from
+  (`saved` / `appsettings`), and the value currently in appsettings.json.
+- `POST /api/setup/licensing` `{ "baseUrl": "https://localhost:7087" }` —
+  normalises, **tests, and only then saves**; add `"force": true` to save even
+  while the licensing server is offline.
+- The value is stored in `<Data>/licensing-url.json` (`%ProgramData%\Tanzeel` on
+  Windows) and takes precedence over appsettings, so it survives restarts and
+  upgrades. Sending an empty `baseUrl` clears it.
+
+What the normaliser fixes, with a note for every change: adds `https://` when the
+scheme is missing, adds the licensing server's ports for loopback hosts
+(7087 https / 5244 http), swaps a scheme that contradicts the port (`http://…:7087`
+→ `https`, `https://…:5244` → `http`), maps listen addresses (`0.0.0.0`, `*`) to
+`localhost`, and drops the trailing slash.
+
+The test calls `GET /api/client/public-key` — the same request the media server
+makes before activation — so a green result means the link really matches, and a
+failure says which part is wrong: closed port, unknown host, TLS/certificate,
+something else answering (404), or the media server itself instead of the
+licensing server.
 
