@@ -61,3 +61,11 @@ curl -X POST http://127.0.0.1:5000/api/setup/license ^
 The activated key is stored in `%ProgramData%\Tanzeel\license-binding.json`, so
 later starts stay licensed even if the licensing server is offline (heartbeats
 resume when it returns).
+
+### Engine prerequisites
+
+The desktop downloads rely on the Python engine, which needs `requests` and
+`yt_dlp` installed in the interpreter the server resolves, and `ffmpeg.exe` plus
+`ffprobe.exe` beside `NebulaServer.exe` (the engine checks the application
+folder first, then PATH). Without them every job fails with
+`ModuleNotFoundError` or `ffmpeg.exe not found`.

@@ -11,7 +11,7 @@ from PySide6.QtGui import QFont, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QProgressBar, QPushButton,
-    QScrollArea, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QScrollArea, QSizePolicy, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 import api
@@ -155,6 +155,46 @@ class DownloadPage(Page):
         self.vocals = Switch("Extract vocals")
         for widget in (self.fast, self.playlist, self.vocals):
             options.add(widget)
+
+        # Playlist range (enabled only for playlists), like the WinForms client.
+        self.first_item = QSpinBox()
+        self.first_item.setRange(1, 100000)
+        self.last_item = QSpinBox()
+        self.last_item.setRange(0, 100000)
+        self.last_item.setSpecialValueText("all")
+        range_row = row(QLabel("Playlist range"), self.first_item, QLabel("to"), self.last_item, 1)
+        options.add_layout(range_row)
+        self.first_item.setEnabled(False)
+        self.last_item.setEnabled(False)
+        self.playlist.checkedChanged = self._on_playlist_changed
+
+        # Advanced: trim, speed limit, proxy, data saver.
+        self.advanced_toggle = Switch("Advanced options (trim, speed limit, proxy)")
+        self.advanced_toggle.checkedChanged = self._on_advanced_changed
+        options.add(self.advanced_toggle)
+
+        self.advanced_panel = QWidget()
+        advanced = QVBoxLayout(self.advanced_panel)
+        advanced.setContentsMargins(0, 0, 0, 0)
+        advanced.setSpacing(8)
+        self.clip_start = QLineEdit()
+        self.clip_start.setPlaceholderText("Clip start, e.g. 00:30")
+        self.clip_end = QLineEdit()
+        self.clip_end.setPlaceholderText("Clip end, e.g. 02:00")
+        advanced.addLayout(row(self.clip_start, self.clip_end, 1))
+        self.speed_limit = QSpinBox()
+        self.speed_limit.setRange(0, 1000000)
+        self.speed_limit.setSingleStep(500)
+        self.speed_limit.setSpecialValueText("unlimited")
+        self.speed_limit.setSuffix(" KB/s")
+        advanced.addLayout(row(QLabel("Speed limit"), self.speed_limit, 1))
+        self.proxy = QLineEdit()
+        self.proxy.setPlaceholderText("Optional proxy URL, e.g. http://user:pass@host:8080")
+        advanced.addWidget(self.proxy)
+        self.data_saver = Switch("Data saver (lower quality, smaller files)")
+        advanced.addWidget(self.data_saver)
+        self.advanced_panel.setVisible(False)
+        options.add(self.advanced_panel)
         options.add_layout(row(QPushButton("Open downloads", clicked=lambda: _open_path(self._downloads_path())), 1))
         self.add(options)
 
@@ -202,6 +242,13 @@ class DownloadPage(Page):
         self.summary_format.setText("Format  " + self.format.currentText())
         self.summary_quality.setText(("Bitrate  " if audio else "Quality  ") +
                                      (self.bitrate.currentText() + " kbps" if audio else self.quality.currentText()))
+
+    def _on_playlist_changed(self, checked: bool) -> None:
+        self.first_item.setEnabled(checked)
+        self.last_item.setEnabled(checked)
+
+    def _on_advanced_changed(self, checked: bool) -> None:
+        self.advanced_panel.setVisible(checked)
 
     def _on_url_changed(self) -> None:
         self._preview_timer.stop()
@@ -260,6 +307,13 @@ class DownloadPage(Page):
             "FastMode": self.fast.isChecked(),
             "IsPlaylist": self.playlist.isChecked(),
             "ExtractVocals": self.vocals.isChecked(),
+            "PlaylistStart": self.first_item.value() if self.playlist.isChecked() else 1,
+            "PlaylistEnd": self.last_item.value() if self.playlist.isChecked() else 0,
+            "SegmentStart": self.clip_start.text().strip() or None,
+            "SegmentEnd": self.clip_end.text().strip() or None,
+            "Proxy": self.proxy.text().strip() or None,
+            "MaxSpeedBytes": self.speed_limit.value() * 1024 if self.speed_limit.value() else 0,
+            "DataSaverMode": self.data_saver.isChecked(),
         }
         try:
             self.start_button.setEnabled(False)

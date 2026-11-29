@@ -32,7 +32,7 @@ If the server is not up yet the window still opens and shows
 
 | Page | What it does | Endpoints |
 |---|---|---|
-| New download | URL, format/quality, toggles, live preview + thumbnail, start or queue | `GET /api/jobs/preview`, `POST /api/jobs` |
+| New download | URL, format/quality, toggles, playlist range, advanced (trim, speed limit, proxy, data saver), live preview + thumbnail, start or queue | `GET /api/jobs/preview`, `POST /api/jobs` |
 | Downloads | Filter/search, status pills, progress, speed/ETA, cancel, open, save a copy | `GET /api/jobs/history`, `GET /api/jobs/{id}/progress`, `POST /api/jobs/{id}/cancel`, `DELETE /api/jobs/history` |
 | Images | Scan a page for images, save the selected ones | `POST /api/images/analyze`, `POST /api/images/download` |
 | Overview | Active/queued/completed counts, engine details, pairing QR | `GET /api/jobs/info`, `GET /api/dashboard/qr` |
@@ -132,3 +132,25 @@ queues any copied media link through `POST /api/jobs`.
 Two settings are intentionally server-side and only triggered from here: the
 YouTube sign-in window and Windows startup registration run through the API and
 `HKCU\...\Run` respectively.
+
+## Engine prerequisites (downloads need these)
+
+A download fails with "ModuleNotFoundError" or "ffmpeg.exe not found" when the
+server's media engine is missing its runtime:
+
+```bat
+python -m pip install requests yt-dlp curl_cffi
+```
+
+`ffmpeg.exe` and `ffprobe.exe` must sit next to `NebulaServer.exe` (the engine
+looks in the application folder, then on PATH). A static Windows build from
+gyan.dev works; copy both binaries into `bin\Release
+et10.0-windows\win-x64\`.
+
+Two more behaviours worth knowing:
+
+- Requesting a specific quality (e.g. `720`) on a link that exposes a single
+  format fails with "Requested format is not available". Use `best` for direct
+  files.
+- "Extract vocals" needs the optional Demucs/PyTorch stack, which is not
+  installed by default; the job reports the missing module.
