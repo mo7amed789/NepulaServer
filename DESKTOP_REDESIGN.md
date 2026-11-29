@@ -23,3 +23,15 @@ The desktop now uses the Pharmacy Enterprise tokens (`Pharmacy-App/ui_theme.py`)
 - Inputs sit in rounded frames with the Fluent focus ring; containers inside cards inherit the card surface instead of the canvas colour.
 
 The desktop copy remains English and left-to-right. Only the visual language follows the pharmacy app; Arabic RTL localization is a separate change.
+
+## PySide6 client (`desktop-py/`)
+
+A second desktop front-end written in Python with PySide6 and a QSS theme, using
+the same pharmacy tokens as the WinForms client. It talks to the local server over
+loopback HTTP (no pairing required) and covers the same five pages: New download,
+Downloads, Images, Overview and Settings.
+
+Run it with `python desktop-py/main.py` while the server is running; see
+`desktop-py/README.md` for the page-to-endpoint table, the render check
+(`desktop-py/tools/render_pages.py`) and current gaps (no tray icon, read-only
+license state).

@@ -1,0 +1,82 @@
+# Tanzeel desktop — PySide6 client
+
+A PySide6 desktop client for the Nebula server, styled with the same design
+language as the Pharmacy App (`Pharmacy-App/ui_theme.py`): Windows 11 Fluent
+surfaces, teal accent, deep-teal brand bar, status pills.
+
+It is a **client**, not a replacement for the server: it drives the local
+`NebulaServer` over loopback HTTP, so start the server first. Loopback requests
+skip pairing (`PairingAuthenticationMiddleware`), so no key is needed.
+
+## Requirements
+
+- Windows, Python 3.10+ (developed on 3.12)
+- `PySide6` (`pip install PySide6-Essentials`) — only Widgets/Core/Gui are used
+- A running Nebula server on `http://127.0.0.1:5000`
+
+## Run
+
+```bat
+:: 1. start the server (headless, no WinForms window)
+bin\Release\net10.0-windows\win-x64\NebulaServer.exe --headless
+
+:: 2. start the client
+pip install PySide6-Essentials
+python desktop-py\main.py
+```
+
+If the server is not up yet the window still opens and shows
+“Engine starting…” until `/api/system/ready` answers.
+
+## Pages
+
+| Page | What it does | Endpoints |
+|---|---|---|
+| New download | URL, format/quality, toggles, live preview + thumbnail, start or queue | `GET /api/jobs/preview`, `POST /api/jobs` |
+| Downloads | Filter/search, status pills, progress, speed/ETA, cancel, open, save a copy | `GET /api/jobs/history`, `GET /api/jobs/{id}/progress`, `POST /api/jobs/{id}/cancel`, `DELETE /api/jobs/history` |
+| Images | Scan a page for images, save the selected ones | `POST /api/images/analyze`, `POST /api/images/download` |
+| Overview | Active/queued/completed counts, engine details, pairing QR | `GET /api/jobs/info`, `GET /api/dashboard/qr` |
+| Settings | Dark mode, downloads folder, license status | `GET /api/setup/status` |
+
+`Ctrl+1` … `Ctrl+5` switch pages.
+
+## Layout
+
+```
+desktop-py/
+  main.py            window shell, sidebar, polling, theme switching
+  pages.py           the five pages
+  widgets.py         Card, StatCard, Switch, Badge, StatusPillDelegate
+  theme.py           palette tokens + QSS (shared with the pharmacy app)
+  api.py             loopback HTTP client for the Nebula server
+  tools/render_pages.py   renders every page to PNG for review
+```
+
+## Design tokens
+
+Identical hex values to the pharmacy app: canvas `#F3F3F3` / `#202020`,
+cards `#FFFFFF` / `#2C2C2C`, ink `#1B1B1B` / `#F2F2F2`, accent `#0D9488` /
+`#14B8A6`, brand bar `#0B3B39`, and the success/warning/danger/info pill pairs.
+Typography resolves the Arabic-first stack (Cairo → Tajawal → Noto Sans Arabic →
+Segoe UI → Tahoma) so Arabic glyphs render if the UI is localized later. The
+copy itself is English.
+
+## Render check
+
+```bat
+python desktop-py\tools\render_pages.py renders
+```
+
+Writes `new-download`, `downloads`, `images`, `overview`, `settings` plus a dark
+table render and a 960px wide window. It injects fixture jobs, so it never
+downloads anything.
+
+Do **not** verify this app with `QT_QPA_PLATFORM=offscreen` on Windows: that
+plugin reports zero font families here and every glyph renders as a box.
+
+## Not done yet
+
+- No tray icon or “close to tray” behaviour (the WinForms client has both).
+- License activation is read-only here; activate through the web UI or the
+  WinForms settings page.
+- Nothing launches this client automatically — it is started by hand as above.

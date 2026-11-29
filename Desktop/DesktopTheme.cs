@@ -94,7 +94,7 @@ internal static class DesktopTheme
 
     public static Label Label(string text, float size = 10, bool bold = false) => new()
     {
-        Text = text, AutoSize = true, ForeColor = Ink,
+        Text = text, AutoSize = true, ForeColor = Ink, UseMnemonic = false,
         Font = EnterpriseFonts.Create(size, bold),
         Margin = new Padding(0, 0, 0, 8)
     };
