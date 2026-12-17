@@ -36,7 +36,7 @@ If the server is not up yet the window still opens and shows
 | Downloads | Filter/search, status pills, progress, speed/ETA, cancel, open, save a copy | `GET /api/jobs/history`, `GET /api/jobs/{id}/progress`, `POST /api/jobs/{id}/cancel`, `DELETE /api/jobs/history` |
 | Images | Scan a page for images, save the selected ones | `POST /api/images/analyze`, `POST /api/images/download` |
 | Overview | Active/queued/completed counts, engine details, pairing QR | `GET /api/jobs/info`, `GET /api/dashboard/qr` |
-| Settings | Appearance, behaviour, files, licence activation, YouTube cookies | `GET /api/setup/status`, `POST /api/setup/license`, `GET/POST/DELETE /api/system/cookies*` |
+| Settings | Appearance, behaviour, files, YouTube cookies | `GET /api/setup/status`, `GET/POST/DELETE /api/system/cookies*` |
 
 `Ctrl+1` … `Ctrl+5` switch pages.
 
@@ -77,9 +77,10 @@ plugin reports zero font families here and every glyph renders as a box.
 ## Not done yet
 
 - No tray icon or “close to tray” behaviour (the WinForms client has both).
-- License activation is read-only here; activate through the web UI or the
-  WinForms settings page.
 - Nothing launches this client automatically — it is started by hand as above.
+
+NepulaServer is open source under the MIT License and does not require license
+activation.
 
 ## Request budget
 
@@ -88,23 +89,27 @@ The server rate-limits traffic per IP (100 requests / 60 s by default,
 2.5 s tick (round-robin) and does a full refresh every 12.5 s, which stays near
 50 requests/minute even with a long queue.
 
-## Themes: white/black and black/blue
+## Themes: Pharmacy Fluent light/dark
 
-The light theme is **white + black**: pure `#FFFFFF` canvas, white cards, black
-text and a black action colour (primary buttons, active navigation pill).
-The dark theme is **black + blue**: true `#000000` canvas and sidebar with
-`#101010` cards, `#2A2A2A` borders and `#3B82F6` blue as the only accent.
+Both themes use the Pharmacy-App visual language, and the branded deep-teal
+sidebar gradient (`#0B3B39` → `#082B2A`) stays in both:
+
+- **Light**: `#F3F3F3` canvas, `#FFFFFF` cards, `#E0E0E0` hairlines,
+  `#1B1B1B` / `#616161` text, `#0D9488` teal accent.
+- **Dark**: `#202020` canvas, `#2C2C2C` cards, `#4B4B4B` hairlines,
+  `#F2F2F2` / `#B8B8B8` text, `#14B8A6` teal accent.
 
 Switch themes with the dark-mode toggle under Settings → Appearance; the whole
-window re-themes immediately. A font scale (Normal / Large / Extra large) is
-available next to it.
+window re-themes immediately. Accent colour (Teal, Electric blue, Emerald,
+Violet — the same four accents and header shades as the pharmacy app) and font
+scale (Normal / Large / Extra large) sit next to it.
 
 ## Navigation and animation
 
 - **NavigationView layout**: TOP items plus Settings pinned to the bottom, an
   animated selection pill (180 ms `OutCubic`), and automatic collapse to an icon
   rail below 1100 px — the pharmacy app's `setMinimumExpandWidth(1100)`.
-- **Segmented tabs** on the Settings page (Appearance / Your files / License)
+- **Segmented tabs** on the Settings page (Appearance / Behaviour / Files & Server / YouTube)
   with a sliding indicator.
 - **InfoBar-style toasts** for success and error feedback, plus page cross-fades
   on navigation.
@@ -118,10 +123,9 @@ WinForms client:
 
 | Tab | Controls |
 |---|---|
-| Appearance | dark mode, font size |
+| Appearance | dark mode, accent colour, font size |
 | Behaviour | close to tray, completion notifications, clipboard monitoring, start with Windows |
-| Files | downloads folder, open downloads, open logs |
-| Licensing | live activation state, key field, **Activate license**, refresh |
+| Files & Server | downloads folder, open downloads, open logs, web dashboard, restart engine, server address |
 | YouTube | cookie count / sign-in state, import `cookies.txt`, request sign-in window, clear cookies |
 
 Preferences are stored in `%APPDATA%\Tanzeel\desktop-py.json` (mirroring

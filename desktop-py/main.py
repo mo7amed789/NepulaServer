@@ -109,6 +109,8 @@ class MainWindow(QMainWindow):
 
         self.prefs = preferences.Preferences()
         self._dark = bool(self.prefs.get("dark"))
+        saved_accent = str(self.prefs.get("accent") or "teal")
+        self._accent = saved_accent if saved_accent in theme.ACCENTS else "teal"
         saved_scale = self.prefs.get("font_scale", "normal")
         self._font_scale = saved_scale if saved_scale in theme.FONT_SCALES else "normal"
         api.set_base_url(str(self.prefs.get("server_url") or "http://127.0.0.1:5000"))
@@ -190,6 +192,7 @@ class MainWindow(QMainWindow):
         self.settings = SettingsPage(self.prefs)
         self.settings.runner = self._run_async
         self.settings.theme_changed.connect(self._set_dark)
+        self.settings.accent_changed.connect(self._set_accent)
         self.settings.font_changed.connect(self._set_font_scale)
         self.settings.pref_changed.connect(self._on_preference)
         self.settings.server_url_changed.connect(self._on_server_url_changed)
@@ -381,6 +384,12 @@ class MainWindow(QMainWindow):
         self.prefs.save()
         self._apply_theme()
 
+    def _set_accent(self, accent: str) -> None:
+        self._accent = accent if accent in theme.ACCENTS else "teal"
+        self.prefs["accent"] = self._accent
+        self.prefs.save()
+        self._apply_theme()
+
     def _set_font_scale(self, scale: str) -> None:
         self._font_scale = scale if scale in theme.FONT_SCALES else "normal"
         self.prefs["font_scale"] = self._font_scale
@@ -388,12 +397,12 @@ class MainWindow(QMainWindow):
         self._apply_theme()
 
     def _apply_theme(self) -> None:
-        self._palette = theme.palette("dark" if self._dark else "light")
+        self._palette = theme.palette("dark" if self._dark else "light", self._accent)
         application = QApplication.instance()
         font = application.font()
         family = theme.resolve_family()
         font_offset = theme.FONT_SCALES.get(self._font_scale, 0)
-        font.setFamilies([family, "Segoe UI", "Tahoma"])
+        font.setFamilies(theme.font_fallbacks(family))
         font.setPointSizeF(10 + font_offset)
         application.setFont(font)
         application.setStyleSheet(theme.qss(self._palette, family, font_offset=font_offset))
@@ -644,7 +653,7 @@ def main() -> int:
 
     family = theme.resolve_family()
     font = application.font()
-    font.setFamilies([family, "Segoe UI", "Tahoma"])
+    font.setFamilies(theme.font_fallbacks(family))
     font.setPointSizeF(10)
     application.setFont(font)
     application.setStyleSheet(theme.qss(theme.palette("light"), family))

@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using NebulaServer.Helpers;
 using NebulaServer.Models;
 using NebulaServer.Services;
+using NebulaServer.Services.Cookies;
 using NebulaServer.Services.Core;
 using NebulaServer.Services.Dashboard;
 using NebulaServer.Services.Jobs;
@@ -15,9 +16,10 @@ namespace NebulaServer.Desktop;
 internal sealed partial class MainForm : Form
 {
     private readonly IServiceProvider _services;
-    private readonly JobQueueManager _jobs;
-    private readonly JobStore _store;
+    private readonly IJobQueue _jobs;
+    private readonly IJobStore _store;
     private readonly StorageService _storage;
+    private readonly ICookieService _cookies;
     private readonly DesktopPreferences _preferences = DesktopPreferences.Load();
     private readonly CancellationTokenSource _closing = new();
     private readonly System.Windows.Forms.Timer _refreshTimer = new() { Interval = 1500 };
@@ -44,9 +46,10 @@ internal sealed partial class MainForm : Form
     {
         DesktopTheme.Apply(_preferences.DarkMode);
         _services = services;
-        _jobs = services.GetRequiredService<JobQueueManager>();
-        _store = services.GetRequiredService<JobStore>();
+        _jobs = services.GetRequiredService<IJobQueue>();
+        _store = services.GetRequiredService<IJobStore>();
         _storage = services.GetRequiredService<StorageService>();
+        _cookies = services.GetRequiredService<ICookieService>();
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -131,7 +134,6 @@ internal sealed partial class MainForm : Form
         // colors after the complete visual tree exists so dark startup matches
         // switching dark mode from Settings.
         ApplyThemeToControls(this);
-        UpdateLicenseUi(force: true);
 
         _clipboardMenuItem = new ToolStripMenuItem("Download copied media automatically")
         {
@@ -242,7 +244,7 @@ internal sealed partial class MainForm : Form
     public void OpenYouTubeLogin()
     {
         ShowMainWindow();
-        YouTubeCookieService.ShowLoginWindow(this, (success, msg) =>
+        _cookies.ShowLoginWindow(this, (success, msg) =>
         {
             if (success)
             {
@@ -357,12 +359,6 @@ internal sealed partial class MainForm : Form
 
     private async Task QueueClipboardDownloadAsync(string url)
     {
-        if (!_services.GetRequiredService<LicenseService>().IsActivated)
-        {
-            _status.Text = "Clipboard download skipped: activate your license first.";
-            return;
-        }
-
         if (!_services.GetRequiredService<RecoveryStateService>().Get().IsComplete)
             throw new InvalidOperationException("The media engine is still starting.");
 

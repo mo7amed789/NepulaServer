@@ -19,10 +19,10 @@ public sealed class DuplicateDownloadGuard
         "COMPLETED", "FAILED", "CANCELED", "CANCELLED"
     };
 
-    private readonly JobStore _store;
+    private readonly IJobStore _store;
     private readonly ILogger<DuplicateDownloadGuard> _logger;
 
-    public DuplicateDownloadGuard(JobStore store, ILogger<DuplicateDownloadGuard> logger)
+    public DuplicateDownloadGuard(IJobStore store, ILogger<DuplicateDownloadGuard> logger)
     {
         _store = store;
         _logger = logger;

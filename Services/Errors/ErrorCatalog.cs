@@ -79,14 +79,14 @@ public static class ErrorCatalog
             case HttpRequestException http:
                 return (502, "upstream_unreachable", "The server could not reach the remote service",
                     $"An outbound HTTP request failed: {SafeMessage(http)}",
-                    @"Check the server's internet connection or proxy. For the licensing link, confirm Licensing:BaseUrl points at a reachable NebulaLicensingServer.",
+                    "Check the server's internet connection or proxy, then confirm the remote host is reachable.",
                     true);
 
             case TaskCanceledException or TimeoutException or OperationCanceledException
                 when !context.RequestAborted.IsCancellationRequested:
                 return (504, "upstream_timeout", "The remote service took too long",
-                    "The upstream platform or the licensing server did not answer in time.",
-                    @"Retry the request; if it keeps timing out choose a lower quality or raise Licensing:RequestTimeoutSeconds.",
+                    "The upstream platform did not answer in time.",
+                    "Retry the request; if it keeps timing out choose a lower quality or check the remote host.",
                     true);
 
             case JsonException:
@@ -284,19 +284,6 @@ public static class ErrorCatalog
             fix = fixOverride;
 
         return Build(statusCode, code, title, reason, fix, retryable, requestId, null, false);
-    }
-
-    public static ApiErrorResponse LicenseRequired(HttpContext context, bool licensingConfigured)
-    {
-        var requestId = RequestId(context);
-        var reason = licensingConfigured
-            ? "This server is not activated yet. Downloads are disabled until a valid license key is activated."
-            : "Licensing is not configured on this server (Licensing:BaseUrl is empty), so downloads are disabled until it is linked and activated.";
-        var fix = licensingConfigured
-            ? "Open Settings -> License Activation in the desktop app, visit /setup, or POST a valid license key to /api/setup/license."
-            : "Set Licensing:BaseUrl in appsettings.json to your NebulaLicensingServer URL, restart the server, and activate a license key.";
-
-        return Build(403, "license_required", "Activation required", reason, fix, false, requestId, null, false);
     }
 
     // =========================================================================

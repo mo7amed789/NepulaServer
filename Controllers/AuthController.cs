@@ -1,11 +1,8 @@
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using NebulaServer.Models.Auth;
-using NebulaServer.Services.Server;
 using NebulaServer.Services.Pairing;
+using NebulaServer.Services.Security;
 
 namespace NebulaServer.Controllers;
 
@@ -14,17 +11,14 @@ namespace NebulaServer.Controllers;
 public sealed class AuthController : ControllerBase
 {
     private readonly IPairingService _pairingService;
-    private readonly ServerStateService _serverState;
-    private readonly IConfiguration _configuration;
+    private readonly ITokenService _tokenService;
 
     public AuthController(
         IPairingService pairingService,
-        ServerStateService serverState,
-        IConfiguration configuration)
+        ITokenService tokenService)
     {
         _pairingService = pairingService;
-        _serverState = serverState;
-        _configuration = configuration;
+        _tokenService = tokenService;
     }
 
     [HttpPost("pair")]
@@ -52,12 +46,8 @@ public sealed class AuthController : ControllerBase
             return Unauthorized(new { success = false, message = "Invalid PairingKey." });
         }
 
-        var state = _serverState.Get();
-        var publicUrl = "";
-        var now = DateTimeOffset.UtcNow;
-        const int expiresInSeconds = 60 * 60 * 24 * 30;
-        var secret = _configuration["Auth:JwtSecret"];
-        if (string.IsNullOrWhiteSpace(secret))
+        var token = _tokenService.CreateAccessToken(pairing.ServerId, request.Schema, request.PublicUrl);
+        if (token is null)
         {
             return StatusCode(StatusCodes.Status500InternalServerError, new
             {
@@ -66,46 +56,11 @@ public sealed class AuthController : ControllerBase
             });
         }
 
-        var header = new { alg = "HS256", typ = "JWT" };
-        var payload = new Dictionary<string, object?>
-        {
-            ["sub"] = "nebula-client",
-            ["schema"] = request.Schema,
-            ["serverId"] = pairing.ServerId.ToString(),
-            ["publicUrl"] = string.IsNullOrWhiteSpace(request.PublicUrl) ? publicUrl : request.PublicUrl,
-            ["iat"] = now.ToUnixTimeSeconds(),
-            ["exp"] = now.AddSeconds(expiresInSeconds).ToUnixTimeSeconds()
-        };
-
-        var token = CreateJwt(header, payload, secret);
-
         return Ok(new PairAuthResponse
         {
             AccessToken = token,
             TokenType = "Bearer",
-            ExpiresInSeconds = expiresInSeconds
+            ExpiresInSeconds = _tokenService.AccessTokenExpiresInSeconds
         });
     }
-
-    private static string CreateJwt(object header, IDictionary<string, object?> payload, string secret)
-    {
-        static string Base64UrlEncode(byte[] bytes)
-        {
-            return Convert.ToBase64String(bytes)
-                .TrimEnd('=')
-                .Replace('+', '-')
-                .Replace('/', '_');
-        }
-
-        var headerJson = JsonSerializer.Serialize(header);
-        var payloadJson = JsonSerializer.Serialize(payload);
-        var encodedHeader = Base64UrlEncode(Encoding.UTF8.GetBytes(headerJson));
-        var encodedPayload = Base64UrlEncode(Encoding.UTF8.GetBytes(payloadJson));
-        var signingInput = $"{encodedHeader}.{encodedPayload}";
-
-        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
-        var signature = hmac.ComputeHash(Encoding.UTF8.GetBytes(signingInput));
-        return $"{signingInput}.{Base64UrlEncode(signature)}";
-    }
 }
-

@@ -39,8 +39,8 @@ class NavIndicator(QFrame):
 
     def _restyle(self) -> None:
         self.setStyleSheet(
-            f"#NavIndicator {{ background: {self._palette['accent']};"
-            f" border: none; border-radius: 8px; }}"
+            f"#NavIndicator {{ background: {self._palette['header2']};"
+            f" border-left: 3px solid {self._palette['accent_hover']}; border-radius: 8px; }}"
         )
 
     def slide_to(self, target: QRect, animate: bool = True) -> None:
@@ -141,8 +141,8 @@ class SidebarNav(QWidget):
     def _hover(self, button: QPushButton, entered: bool) -> None:
         if self.buttons.index(button) == self._current:
             return
-        colour = self._palette["row_alt"] if entered else "transparent"
-        foreground = self._palette["text"] if entered else self._palette["muted"]
+        colour = self._palette["header2"] if entered else "transparent"
+        foreground = self._palette["header_fg"] if entered else "#CFE2E0"
         button.setStyleSheet(f"background: {colour}; color: {foreground}; border: none;")
 
     # -- state ----------------------------------------------------------------
@@ -153,7 +153,7 @@ class SidebarNav(QWidget):
             active = button.property("navIndex") == index
             button.setStyleSheet(
                 "background: transparent; color: #FFFFFF; border: none;"
-                if active else f"background: transparent; color: {self._palette['muted']}; border: none;"
+                if active else "background: transparent; color: #CFE2E0; border: none;"
             )
         target = next((b for b in self.buttons if b.property("navIndex") == index), None)
         if target is not None:
@@ -236,7 +236,7 @@ class SegmentedTabs(QWidget):
             active = index == self._current
             button.setStyleSheet(
                 "background: transparent; border: none; padding: 6px 8px; font-weight: 600;"
-                + (f" color: {self._palette['text']};" if active else f" color: {self._palette['muted']};")
+                + (f" color: {self._palette['accent']};" if active else f" color: {self._palette['muted']};")
             )
 
     def set_palette_tokens(self, palette: dict) -> None:

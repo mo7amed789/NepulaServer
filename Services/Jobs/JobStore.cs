@@ -6,7 +6,7 @@ using SQLitePCL;
 
 namespace NebulaServer.Services.Jobs;
 
-public sealed class JobStore
+public sealed class JobStore : IJobStore
 {
     private const string Columns = "Id, Url, Status, Progress, OutputPath, CreatedAt, RequestJson, TransferJson, ThumbnailUrl, Title";
     // Same projection without TransferJson: playlist transfer snapshots are

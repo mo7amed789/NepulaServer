@@ -71,9 +71,6 @@ def main() -> int:
         "devices": [{"deviceName": "Pixel 9", "platform": "Android", "isOnline": True}],
     }
     api.setup_status = lambda: {
-        "isLicensed": True, "licensingConfigured": True,
-        "licensingBaseUrl": "https://localhost:7087",
-        "machineHash": "5858E8025E0F82E1D1F225BCEAAA217023E7A566B707085CFBEADE7F995C1FC5",
         "localIp": "192.168.1.24", "port": 5000}
 
     window = app_main.MainWindow(start_backend=False)

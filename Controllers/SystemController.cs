@@ -8,7 +8,9 @@ using NebulaServer.Models.Pairing;
 using NebulaServer.Services.Pairing;
 using NebulaServer.Models.Dashboard;
 using NebulaServer.Services;
+using NebulaServer.Services.Cookies;
 using NebulaServer.Services.Dashboard;
+using NebulaServer.Services.DesktopBridge;
 using System;
 using System.IO;
 using System.Threading.Tasks;
@@ -21,23 +23,29 @@ public sealed class SystemController : ControllerBase
     private static readonly DateTime _serverStartTime = DateTime.UtcNow;
 
     private readonly RecoveryStateService _recoveryState;
-    private readonly JobStore _jobStore;
+    private readonly IJobStore _jobStore;
     private readonly ServerStateService _serverState;
     private readonly IPairingService _pairingService;
     private readonly DashboardService _dashboard;
+    private readonly IDesktopInteraction _desktop;
+    private readonly ICookieService _cookies;
 
     public SystemController(
         RecoveryStateService recoveryState,
-        JobStore jobStore,
+        IJobStore jobStore,
         ServerStateService serverState,
         IPairingService pairingService,
-        DashboardService dashboard)
+        DashboardService dashboard,
+        IDesktopInteraction desktop,
+        ICookieService cookies)
     {
         _recoveryState = recoveryState;
         _jobStore = jobStore;
         _serverState = serverState;
         _pairingService = pairingService;
         _dashboard = dashboard;
+        _desktop = desktop;
+        _cookies = cookies;
     }
 
     [HttpGet("api/system/recovery")]
@@ -157,14 +165,14 @@ public sealed class SystemController : ControllerBase
     [HttpGet("api/system/show")]
     public IActionResult ShowWindow()
     {
-        NebulaServer.Desktop.DesktopApplication.RequestShowWindow();
+        _desktop.RequestShowWindow();
         return Ok(new { success = true, message = "Window show requested" });
     }
 
     [HttpGet("api/system/cookies")]
     public IActionResult GetCookieStatus()
     {
-        var status = YouTubeCookieService.GetStatus();
+        var status = _cookies.GetStatus();
         return Ok(new
         {
             exists = status.Exists,
@@ -178,28 +186,15 @@ public sealed class SystemController : ControllerBase
     [HttpPost("api/system/cookies/sync")]
     public IActionResult RequestCookieSync()
     {
-        // The sign-in window needs an STA UI thread. When the desktop app is
-        // running it hosts the window; in --headless mode the web layer hosts
-        // it on its own STA thread so the dashboard button works either way.
-        if (NebulaServer.Desktop.DesktopApplication.HasUiThread)
-        {
-            NebulaServer.Desktop.DesktopApplication.RequestOpenYouTubeLogin();
-            return Ok(new
-            {
-                success = true,
-                opened = true,
-                mode = "desktop",
-                message = "A Google sign-in window just opened on the server. Sign in there — cookies sync automatically and downloads unlock."
-            });
-        }
-
-        var (opened, message) = YouTubeLoginWindowHost.TryOpen();
+        // The sign-in window needs an STA UI thread. The desktop interaction
+        // chooses the running WinForms UI or the headless STA host.
+        var result = _desktop.OpenYouTubeLogin();
         return Ok(new
         {
             success = true,
-            opened,
-            mode = "headless",
-            message
+            opened = result.Opened,
+            mode = result.Mode,
+            message = result.Message
         });
     }
 
@@ -214,8 +209,8 @@ public sealed class SystemController : ControllerBase
         if (string.IsNullOrWhiteSpace(request?.Content))
             return BadRequest(new { success = false, message = "Cookie content cannot be empty." });
 
-        await YouTubeCookieService.SaveNetscapeCookiesAsync(request.Content);
-        var status = YouTubeCookieService.GetStatus();
+        await _cookies.SaveNetscapeCookiesAsync(request.Content);
+        var status = _cookies.GetStatus();
         return Ok(new
         {
             success = true,
@@ -232,7 +227,7 @@ public sealed class SystemController : ControllerBase
     [HttpDelete("api/system/cookies")]
     public IActionResult DeleteCookies()
     {
-        YouTubeCookieService.DeleteCookies();
+        _cookies.DeleteCookies();
         return Ok(new { success = true });
     }
 }

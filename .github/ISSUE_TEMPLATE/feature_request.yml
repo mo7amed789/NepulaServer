@@ -1,0 +1,48 @@
+name: Feature request
+description: Suggest an idea or improvement for NepulaServer.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing an idea! Please describe the problem you want to solve, not only the solution.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Is your request related to a frustration or a missing capability?
+      placeholder: "I find it hard to ..."
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: What would you like to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any other approaches or workarounds you have tried.
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Web dashboard
+        - Setup / pairing pages
+        - WinForms desktop app
+        - PySide6 desktop client
+        - Android companion app
+        - API / server
+        - Documentation / tooling
+        - Other
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional context
+      description: Mockups, screenshots, links, or anything else that helps explain the request.

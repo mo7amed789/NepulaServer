@@ -1,27 +1,40 @@
 # -*- coding: utf-8 -*-
-"""Apple HIG design tokens and QSS for the Nebula desktop client.
+"""Pharmacy-App design tokens and QSS for the Nebula desktop client.
 
-Palette mirrors apple.com and Apple's Human Interface Guidelines:
-  Light — #FAFAFA background, #1D1D1F text, #0066CC accent (Apple Blue)
-  Dark  — #000000 background, #F5F5F7 text, #2997FF accent (Apple Blue dark)
-Font: SF Pro → falls back to Segoe UI Variable → Segoe UI
+The palette is the same one Pharmacy-App/ui_theme.py and mobile.html use, so
+both products share one visual language: Windows 11 Fluent surfaces, teal
+accent, deep-teal brand bar, Arabic-first typography.
+
+  Light — #F3F3F3 canvas, #FFFFFF cards, #1B1B1B text, #0D9488 teal accent
+  Dark  — #202020 canvas, #2C2C2C cards, #F2F2F2 text, #14B8A6 teal accent
+  Header — deep teal gradient #0B3B39 → #082B2A (kept in both themes)
 """
 from __future__ import annotations
 
-# Apple uses SF Pro on macOS; on Windows we fall back through the stack.
-FONT_STACK = ("'SF Pro Display', 'SF Pro Text', 'Segoe UI Variable Text', "
-              "'Segoe UI Variable', 'Segoe UI', 'Helvetica Neue', 'Arial'")
-
+# Arabic-first stack: purpose-built Arabic UI faces when installed, then the
+# Windows Arabic-capable system UI fonts.  The resolved face leads and the rest
+# travel with it through QFont.setFamilies() so missing glyphs fall through.
 _PREFERRED = (
-    "SF Pro Display", "SF Pro Text",
-    "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI",
-    "Helvetica Neue", "Arial",
+    "Cairo",
+    "Tajawal",
+    "Noto Sans Arabic",
+    "Noto Kufi Arabic",
+    "Dubai",
+    "Segoe UI Variable Text",
+    "Segoe UI Variable",
+    "Segoe UI",
+    "Tahoma",
+    "Arial",
+    "DejaVu Sans",
 )
+FONT_STACK = ("'Cairo', 'Tajawal', 'Noto Sans Arabic', 'Noto Kufi Arabic', 'Dubai', "
+              "'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', 'Tahoma'")
+
 _resolved_family: str | None = None
 
 
 def resolve_family() -> str:
-    """Pick the best installed font from the Apple SF Pro fallback stack."""
+    """Pick the best installed font from the pharmacy Arabic-first stack."""
     global _resolved_family
     if _resolved_family:
         return _resolved_family
@@ -31,72 +44,106 @@ def resolve_family() -> str:
     return _resolved_family
 
 
-# ── Apple Light (apple.com) ──────────────────────────────────────────────────
+def font_fallbacks(family: str | None = None) -> list[str]:
+    """Ordered family list for QFont.setFamilies(): UI face first, then the
+    remaining Arabic-capable faces from the pharmacy stack."""
+    first = family or resolve_family()
+    return [first] + [name for name in _PREFERRED if name != first]
+
+
+# ── Pharmacy Light ───────────────────────────────────────────────────────────
 LIGHT = {
-    "bg":           "#FAFAFA",   # apple.com page background (near-white)
-    "card":         "#FFFFFF",   # card/surface — pure white
-    "header":       "#FFFFFF",   # nav bar surface (frosted glass on web → solid here)
-    "header2":      "#F2F2F7",   # secondary header / grouped table bg (iOS gray)
-    "text":         "#1D1D1F",   # apple.com primary text (not pure black)
-    "muted":        "#6E6E73",   # apple.com secondary text
-    "accent":       "#0066CC",   # Apple Blue (apple.com links & CTAs)
-    "accent_hover": "#004F9F",   # Apple Blue darkened ~15 %
-    "success":      "#28A745",   # Apple green (HIG)
-    "success_bg":   "#D4EDDA",
-    "warning":      "#FF9500",   # Apple orange (HIG)
-    "warning_bg":   "#FFF3CD",
-    "danger":       "#FF3B30",   # Apple red (HIG)
-    "danger_bg":    "#FDDEDE",
-    "info":         "#0066CC",   # same as accent
-    "info_bg":      "#E3F0FF",
+    "name":         "light",
+    "bg":           "#F3F3F3",   # Fluent canvas
+    "card":         "#FFFFFF",   # card / elevated surface
+    "header":       "#0B3B39",   # brand deep teal (header bar start)
+    "header2":      "#082B2A",   # brand deep teal (header bar end)
+    "header_fg":    "#FFFFFF",   # text on the brand bar
+    "text":         "#1B1B1B",
+    "muted":        "#616161",
+    "accent":       "#0D9488",   # teal accent
+    "accent_hover": "#14B8A6",
+    "success":      "#059669",
+    "success_bg":   "#D1FAE5",
+    "warning":      "#D97706",
+    "warning_bg":   "#FEF3C7",
+    "danger":       "#DC2626",
+    "danger_bg":    "#FEE2E2",
+    "info":         "#2563EB",
+    "info_bg":      "#DBEAFE",
     "input":        "#FFFFFF",
-    "border":       "#D2D2D7",   # apple.com hairline divider
-    "row_alt":      "#F5F5F7",   # apple.com light-gray section bg
+    "border":       "#E0E0E0",
+    "row_alt":      "#F7F7F7",
     "row":          "#FFFFFF",
-    "selected":     "#E5F0FF",   # light blue wash for selection
+    "selected":     "#DCEAF7",
 }
 
-# ── Apple Dark (Apple HIG dark mode) ────────────────────────────────────────
+# ── Pharmacy Dark ────────────────────────────────────────────────────────────
 DARK = {
-    "bg":           "#000000",   # true black (iPhone / apple.com dark hero)
-    "card":         "#1C1C1E",   # Apple systemGray6 dark — elevated surface
-    "header":       "#000000",   # nav bar
-    "header2":      "#2C2C2E",   # Apple systemGray5 dark
-    "text":         "#F5F5F7",   # apple.com dark-mode copy
-    "muted":        "#86868B",   # apple.com dark secondary text
-    "accent":       "#2997FF",   # Apple Blue dark variant (apple.com dark CTAs)
-    "accent_hover": "#5ABAFF",   # lighter on hover
-    "success":      "#30D158",   # Apple green dark
-    "success_bg":   "#0A2D18",
-    "warning":      "#FF9F0A",   # Apple orange dark
-    "warning_bg":   "#2D1E00",
-    "danger":       "#FF453A",   # Apple red dark
-    "danger_bg":    "#3A0C0A",
-    "info":         "#2997FF",
-    "info_bg":      "#001E42",
-    "input":        "#1C1C1E",
-    "border":       "#3A3A3C",   # Apple systemGray4 dark
-    "row_alt":      "#2C2C2E",
-    "row":          "#1C1C1E",
-    "selected":     "#0A2A4A",
+    "name":         "dark",
+    "bg":           "#202020",
+    "card":         "#2C2C2C",
+    "header":       "#0B3B39",   # branded header keeps the teal in both themes
+    "header2":      "#082B2A",
+    "header_fg":    "#FFFFFF",
+    "text":         "#F2F2F2",
+    "muted":        "#B8B8B8",
+    "accent":       "#14B8A6",
+    "accent_hover": "#2DD4BF",
+    "success":      "#34D399",
+    "success_bg":   "#052E22",
+    "warning":      "#FBBF24",
+    "warning_bg":   "#3B2A05",
+    "danger":       "#F87171",
+    "danger_bg":    "#3F0D0D",
+    "info":         "#60A5FA",
+    "info_bg":      "#0B1E3D",
+    "input":        "#3A3A3A",
+    "border":       "#4B4B4B",
+    "row_alt":      "#323232",
+    "row":          "#2C2C2C",
+    "selected":     "#3B4C5E",
+}
+
+# The pharmacy app's four selectable accents, including their header shades.
+ACCENTS = {
+    "teal":   {"label": "Teal (default)", "accent": "#0D9488", "hover": "#14B8A6", "header": "#0B3B39", "header2": "#082B2A"},
+    "blue":   {"label": "Electric blue",  "accent": "#3B82F6", "hover": "#60A5FA", "header": "#1E3A8A", "header2": "#172554"},
+    "green":  {"label": "Emerald",        "accent": "#10B981", "hover": "#34D399", "header": "#064E3B", "header2": "#022C22"},
+    "violet": {"label": "Violet",         "accent": "#8B5CF6", "hover": "#A78BFA", "header": "#4C1D95", "header2": "#2E1065"},
 }
 
 PALETTES = {"light": LIGHT, "dark": DARK}
 
 STATUS_KINDS = ("success", "warning", "danger", "info", "muted")
 
-# Apple Blue is the accent for both themes (light: #0066CC, dark: #2997FF)
-THEME_ACCENTS = {"light": "blue", "dark": "blue"}
+# Teal is the default accent for both themes, as in Pharmacy-App.
+THEME_ACCENTS = {"light": "teal", "dark": "teal"}
 FONT_SCALES = {"normal": 0, "large": 1, "xlarge": 2}
 FONT_SCALE_LABELS = {"normal": "Normal", "large": "Large", "xlarge": "Extra large"}
 
+# Short aliases used by the pharmacy app's own palette dictionary.
+_ALIASES = {
+    "card_bg": "card",
+    "header_bg": "header",
+    "header_bg2": "header2",
+    "input_bg": "input",
+    "row_bg": "row",
+    "selected_bg": "selected",
+}
+
 
 def palette(theme_name: str = "light", accent: str | None = None) -> dict:
-    """Apple HIG palette. Light uses apple.com colors, dark uses Apple dark-mode colors.
-
-    `accent` is accepted for call-site compatibility and ignored.
-    """
-    return dict(DARK if theme_name == "dark" else LIGHT)
+    """Base palette plus the selected accent, like ui_theme.palette()."""
+    base = dict(DARK if theme_name == "dark" else LIGHT)
+    chosen = ACCENTS.get(str(accent or "teal"), ACCENTS["teal"])
+    base["accent"] = chosen["accent"]
+    base["accent_hover"] = chosen["hover"]
+    base["header"] = chosen["header"]
+    base["header2"] = chosen["header2"]
+    for alias, key in _ALIASES.items():
+        base[alias] = base[key]
+    return base
 
 
 def status_colors(kind: str, palette: dict) -> tuple[str, str]:
@@ -104,6 +151,7 @@ def status_colors(kind: str, palette: dict) -> tuple[str, str]:
         "success": (palette["success"], palette["success_bg"]),
         "warning": (palette["warning"], palette["warning_bg"]),
         "danger":  (palette["danger"],  palette["danger_bg"]),
+        "error":   (palette["danger"],  palette["danger_bg"]),
         "info":    (palette["info"],    palette["info_bg"]),
         "muted":   (palette["muted"],   palette["row_alt"]),
     }
@@ -123,87 +171,88 @@ def kind_for_state(state: str) -> str:
 
 
 def qss(p: dict, family: str | None = None, font_offset: int = 0) -> str:
-    """Generate Apple HIG-inspired QSS stylesheet.
+    """Generate the pharmacy Fluent QSS stylesheet.
 
-    Design tokens mirror apple.com:
-      • SF Pro font stack (falls back to Segoe UI Variable on Windows)
-      • #1D1D1F / #F5F5F7 text, #0066CC / #2997FF Apple Blue accent
-      • 12 px border-radius for cards, 20 px for pill buttons
-      • #D2D2D7 / #3A3A3C hairline borders
-      • Generous 10–16 px padding, airy line-heights
+    Design tokens mirror Pharmacy-App/ui_theme.py + mobile.html:
+      • Arabic-first font stack (Cairo → Tajawal → Segoe UI → Tahoma)
+      • deep-teal brand sidebar gradient (#0B3B39 → #082B2A)
+      • teal accent (#0D9488 / #14B8A6), white cards, #E0E0E0 hairlines
+      • Fluent radii: 12 px cards, 8 px buttons and inputs
     """
     font = family or resolve_family()
     base_pt = 10 + font_offset
-    h1_pt   = 22 + font_offset   # apple.com hero headline
-    h2_pt   = 17 + font_offset   # section title
-    h3_pt   = 13 + font_offset   # card title
+    h1_pt   = 20 + font_offset   # page title
+    h2_pt   = 15 + font_offset   # section title
+    h3_pt   = 12 + font_offset   # card title
     sm_pt   =  9 + font_offset   # caption / footnote
     return f"""
-/* ── Apple HIG global reset ───────────────────────────────────────────────── */
+/* ── Pharmacy Fluent global reset ─────────────────────────────────────────── */
 * {{
     font-family: '{font}';
     font-size: {base_pt}pt;
-    letter-spacing: 0.01em;
 }}
 QWidget      {{ background: {p['bg']};  color: {p['text']}; }}
 QMainWindow,
 QDialog      {{ background: {p['bg']}; }}
 
-/* ── Sidebar — white/black surface, hairline right border ─────────────────── */
+/* ── Sidebar — branded deep-teal header bar (same in light and dark) ──────── */
 #Sidebar {{
-    background: {p['header']};
-    border-right: 1px solid {p['border']};
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 {p['header']}, stop:1 {p['header2']});
+    border-right: none;
 }}
 #Sidebar QLabel {{ background: transparent; }}
 
-/* Brand name — SF Pro Display heavy */
+/* Brand name — white on deep teal */
 #Sidebar QLabel#Brand {{
-    color: {p['text']};
+    color: {p['header_fg']};
     font-size: {h1_pt}pt;
     font-weight: 700;
-    letter-spacing: -0.5px;
 }}
-#Sidebar QLabel#BrandSub     {{ color: {p['muted']}; font-size: {sm_pt}pt; }}
+#Sidebar QLabel#BrandSub {{ color: #9FC0BE; font-size: {sm_pt}pt; }}
 #Sidebar QLabel#BrandSection {{
-    color: {p['muted']};
+    color: #7FA8A6;
     font-size: {sm_pt}pt;
-    font-weight: 600;
+    font-weight: 700;
     letter-spacing: 0.08em;
-    text-transform: uppercase;
 }}
 
-/* Nav items — no border, pill hover */
+/* Nav items — transparent by default, white text, deep-teal active pill */
 #Sidebar QPushButton {{
     background: transparent;
-    color: {p['muted']};
+    color: #CFE2E0;
     border: none;
-    border-radius: 10px;
-    padding: 10px 14px;
+    border-radius: 8px;
+    padding: 10px 12px;
     text-align: left;
     font-size: {base_pt}pt;
-    font-weight: 500;
+    font-weight: 600;
 }}
-#Sidebar QPushButton:hover    {{ background: {p['row_alt']}; color: {p['text']}; }}
-#Sidebar QPushButton:checked  {{ background: {p['selected']}; color: {p['accent']}; font-weight: 600; }}
-#Sidebar QPushButton:disabled {{ color: {p['border']}; }}
+#Sidebar QPushButton:hover    {{ background: {p['header2']}; color: {p['header_fg']}; }}
+#Sidebar QPushButton:checked  {{
+    background: {p['header2']};
+    color: {p['header_fg']};
+    border-left: 3px solid {p['accent_hover']};
+}}
+#Sidebar QPushButton:disabled {{ color: #6E8B89; }}
 
 /* ── Content area ─────────────────────────────────────────────────────────── */
 #Content {{ background: {p['bg']}; }}
 
 QLabel#Breadcrumb   {{ color: {p['muted']}; font-size: {sm_pt}pt; }}
-QLabel#PageTitle    {{ font-size: {h1_pt}pt; font-weight: 700; letter-spacing: -0.5px; }}
+QLabel#PageTitle    {{ font-size: {h1_pt}pt; font-weight: 700; }}
 QLabel#PageSubtitle {{ color: {p['muted']}; font-size: {base_pt}pt; font-weight: 400; }}
 QLabel#Muted        {{ color: {p['muted']}; }}
 QLabel#CardTitle    {{ font-size: {h3_pt}pt; font-weight: 600; }}
 QLabel#FieldCaption {{ color: {p['muted']}; font-size: {sm_pt}pt; font-weight: 600; }}
-QLabel#StatValue    {{ color: {p['accent']}; font-size: 24pt; font-weight: 700; letter-spacing: -0.5px; }}
-QLabel#StatTitle    {{ color: {p['muted']}; font-size: {sm_pt}pt; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; }}
+QLabel#StatValue    {{ color: {p['accent']}; font-size: 22pt; font-weight: 700; }}
+QLabel#StatTitle    {{ color: {p['muted']}; font-size: {sm_pt}pt; font-weight: 600; }}
 
-/* Cards — white surface, D2D2D7 hairline, 16 px radius (Apple standard) */
+/* Cards — white surface, #E0E0E0 hairline, 12 px Fluent radius */
 QFrame#Card {{
     background: {p['card']};
     border: 1px solid {p['border']};
-    border-radius: 16px;
+    border-radius: 12px;
 }}
 QFrame#Card QLabel,
 QFrame#StatCard QLabel         {{ background: transparent; }}
@@ -217,21 +266,20 @@ QFrame#Card QProgressBar       {{ background: {p['row_alt']}; }}
 QFrame#StatCard {{
     background: {p['card']};
     border: 1px solid {p['border']};
-    border-radius: 16px;
+    border-radius: 12px;
 }}
 
-/* ── Buttons — Apple pill shape ──────────────────────────────────────────── */
-/* Default: outlined, 20 px radius */
+/* ── Buttons — Fluent 8 px radius ─────────────────────────────────────────── */
 QPushButton {{
     background: {p['card']};
     color: {p['text']};
     border: 1px solid {p['border']};
-    border-radius: 20px;
-    padding: 9px 20px;
-    font-weight: 500;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-weight: 600;
     font-size: {base_pt}pt;
 }}
-QPushButton:hover   {{ background: {p['row_alt']}; border-color: {p['muted']}; }}
+QPushButton:hover   {{ background: {p['row_alt']}; }}
 QPushButton:pressed {{ background: {p['selected']}; }}
 QPushButton:disabled {{
     color: {p['muted']};
@@ -239,12 +287,12 @@ QPushButton:disabled {{
     border-color: {p['border']};
 }}
 
-/* Primary CTA — Apple Blue fill, white text */
+/* Primary CTA — teal fill, white text */
 QPushButton#Primary {{
     background: {p['accent']};
     color: #FFFFFF;
     border: 1px solid {p['accent']};
-    border-radius: 20px;
+    border-radius: 8px;
     font-weight: 600;
 }}
 QPushButton#Primary:hover   {{ background: {p['accent_hover']}; border-color: {p['accent_hover']}; }}
@@ -257,7 +305,7 @@ QPushButton#Danger:hover {{ background: {p['danger_bg']}; }}
 /* Chip / filter pill */
 QPushButton#Chip {{
     border-radius: 15px;
-    padding: 6px 16px;
+    padding: 6px 14px;
     font-weight: 500;
     font-size: {sm_pt}pt;
 }}
@@ -267,12 +315,12 @@ QPushButton#Chip:checked {{
     border-color: {p['accent']};
 }}
 
-/* ── Inputs — Apple rounded rect, 1px border, blue focus ring ────────────── */
+/* ── Inputs — Fluent rounded rect, 1 px border, teal focus ────────────────── */
 QLineEdit, QComboBox, QSpinBox, QPlainTextEdit, QTextEdit {{
     background: {p['input']};
     border: 1px solid {p['border']};
-    border-radius: 10px;
-    padding: 9px 12px;
+    border-radius: 8px;
+    padding: 8px 10px;
     selection-background-color: {p['accent']};
     selection-color: #FFFFFF;
 }}
@@ -280,24 +328,24 @@ QLineEdit:focus,
 QComboBox:focus,
 QSpinBox:focus,
 QPlainTextEdit:focus {{
-    border: 1.5px solid {p['accent']};
+    border: 1px solid {p['accent']};
     outline: none;
 }}
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {{
     color: {p['muted']};
     background: {p['row_alt']};
 }}
-QComboBox::drop-down {{ border: none; width: 24px; }}
+QComboBox::drop-down {{ border: none; width: 22px; }}
 QComboBox QAbstractItemView {{
     background: {p['card']};
     border: 1px solid {p['border']};
-    border-radius: 10px;
-    selection-background-color: {p['selected']};
-    selection-color: {p['accent']};
+    border-radius: 8px;
+    selection-background-color: {p['accent']};
+    selection-color: #FFFFFF;
     padding: 4px;
 }}
 
-/* ── Tables — no border, alternate-row gray ──────────────────────────────── */
+/* ── Tables — no outer border, alternate-row gray ─────────────────────────── */
 QTableWidget, QTableView {{
     background: {p['card']};
     alternate-background-color: {p['row_alt']};
@@ -305,58 +353,57 @@ QTableWidget, QTableView {{
     gridline-color: {p['border']};
     outline: none;
 }}
-QTableWidget::item {{ padding: 10px 12px; border: none; }}
+QTableWidget::item {{ padding: 8px 10px; border: none; }}
 QTableWidget::item:selected {{ background: {p['selected']}; color: {p['text']}; }}
 QHeaderView::section {{
     background: {p['bg']};
     color: {p['muted']};
     border: none;
     border-bottom: 1px solid {p['border']};
-    padding: 10px 12px;
+    padding: 10px;
     font-weight: 600;
     font-size: {sm_pt}pt;
-    letter-spacing: 0.06em;
 }}
 
-/* ── Progress bar — Apple thin track (4 px) ──────────────────────────────── */
+/* ── Progress bar — Fluent 6 px track ─────────────────────────────────────── */
 QProgressBar {{
     background: {p['row_alt']};
     border: none;
-    border-radius: 4px;
-    height: 4px;
+    border-radius: 3px;
+    height: 6px;
     text-align: center;
     font-size: 0pt;   /* hide percentage label */
 }}
 QProgressBar::chunk {{
     background: {p['accent']};
-    border-radius: 4px;
+    border-radius: 3px;
 }}
 
-/* ── Scroll bars — invisible track, rounded thumb ────────────────────────── */
+/* ── Scroll bars — transparent track, rounded thumb ───────────────────────── */
 QScrollArea {{ border: none; background: {p['bg']}; }}
 QScrollArea > QWidget > QWidget {{ background: {p['bg']}; }}
 QScrollBar:vertical {{
     background: transparent;
-    width: 8px;
+    width: 10px;
     margin: 2px;
 }}
 QScrollBar::handle:vertical {{
     background: {p['border']};
     border-radius: 4px;
-    min-height: 32px;
+    min-height: 30px;
 }}
 QScrollBar::handle:vertical:hover {{ background: {p['muted']}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QScrollBar:horizontal {{
     background: transparent;
-    height: 8px;
+    height: 10px;
     margin: 2px;
 }}
 QScrollBar::handle:horizontal {{
     background: {p['border']};
     border-radius: 4px;
-    min-width: 32px;
+    min-width: 30px;
 }}
 
 /* ── Misc widgets ────────────────────────────────────────────────────────── */
@@ -369,7 +416,7 @@ QToolTip {{
     font-size: {sm_pt}pt;
 }}
 QStatusBar {{
-    background: {p['header']};
+    background: {p['bg']};
     color: {p['muted']};
     border-top: 1px solid {p['border']};
     font-size: {sm_pt}pt;
@@ -383,7 +430,7 @@ QCheckBox {{
 QCheckBox::indicator {{
     width: 16px;
     height: 16px;
-    border: 1.5px solid {p['border']};
+    border: 1px solid {p['border']};
     border-radius: 4px;
     background: {p['input']};
 }}
@@ -392,33 +439,33 @@ QCheckBox::indicator:checked {{
     border-color: {p['accent']};
 }}
 
-/* Context menu — vibrancy-like: rounded, padded, hairline border */
+/* Context menu — rounded, padded, hairline border */
 QMenu {{
     background: {p['card']};
     border: 1px solid {p['border']};
-    border-radius: 12px;
-    padding: 6px 4px;
+    border-radius: 8px;
+    padding: 6px;
 }}
-QMenu::item {{ padding: 7px 20px; border-radius: 8px; margin: 1px 4px; }}
-QMenu::item:selected {{ background: {p['selected']}; color: {p['accent']}; }}
+QMenu::item {{ padding: 6px 18px; border-radius: 6px; }}
+QMenu::item:selected {{ background: {p['selected']}; color: {p['text']}; }}
 QMenu::separator {{
     height: 1px;
     background: {p['border']};
-    margin: 4px 12px;
+    margin: 4px 10px;
 }}
 
 /* List widget */
 QListWidget {{
     background: {p['card']};
     border: 1px solid {p['border']};
-    border-radius: 12px;
-    padding: 6px;
+    border-radius: 8px;
+    padding: 4px;
     outline: none;
 }}
-QListWidget::item {{ border-radius: 8px; padding: 7px 10px; }}
+QListWidget::item {{ border-radius: 6px; padding: 6px 8px; }}
 QListWidget::item:selected {{
     background: {p['selected']};
-    color: {p['accent']};
+    color: {p['text']};
     border: none;
 }}
 

@@ -248,25 +248,13 @@ def thumbnail(url: str, proxy: str | None = None) -> bytes | None:
         return None
 
 
-# -- Pairing, Licensing & Cookies ---------------------------------------------
+# -- Pairing & Cookies --------------------------------------------------------
 
 def pairing_qr_png() -> bytes | None:
     try:
         return _request("/api/dashboard/qr", raw=True, timeout=10.0)
     except ApiError:
         return None
-
-
-def get_licensing_url() -> dict:
-    return _request("/api/setup/licensing") or {}
-
-
-def set_licensing_url(base_url: str, force: bool = False) -> dict:
-    return _request("/api/setup/licensing", "POST", {"baseUrl": base_url, "force": force}, timeout=20.0) or {}
-
-
-def activate_license(key: str) -> dict:
-    return _request("/api/setup/license", "POST", {"licenseKey": key}, timeout=25.0) or {}
 
 
 def cookie_status() -> dict:

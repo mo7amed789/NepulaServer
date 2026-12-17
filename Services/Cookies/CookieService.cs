@@ -1,23 +1,29 @@
-using System;
-using System.IO;
 using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Extensions.Logging;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using NebulaServer.Helpers;
-using Serilog;
 
-namespace NebulaServer.Services;
+namespace NebulaServer.Services.Cookies;
 
-public static class YouTubeCookieService
+/// <summary>
+/// Reads/writes the Netscape cookies file consumed by the Python engine and
+/// hosts the WebView2 sign-in window that captures cookies from Google/YouTube.
+/// </summary>
+public sealed class CookieService : ICookieService
 {
-    public static string CookieFilePath => Path.Combine(RuntimePaths.Data, "cookies.txt");
-    public static string WebViewDataFolder => Path.Combine(RuntimePaths.Data, "WebViewProfile");
+    private readonly ILogger<CookieService> _logger;
 
-    public record CookieStatus(bool Exists, int Count, bool IsLoggedIn, DateTime? LastModified, string Path);
+    public CookieService(ILogger<CookieService> logger)
+    {
+        _logger = logger;
+    }
 
-    public static CookieStatus GetStatus()
+    public string CookieFilePath => Path.Combine(RuntimePaths.Data, "cookies.txt");
+    public string WebViewDataFolder => Path.Combine(RuntimePaths.Data, "WebViewProfile");
+
+    public CookieStatus GetStatus()
     {
         var path = CookieFilePath;
         if (!File.Exists(path))
@@ -52,12 +58,12 @@ public static class YouTubeCookieService
         }
         catch (Exception ex)
         {
-            Log.Warning(ex, "Failed to read cookie status from {Path}", path);
+            _logger.LogWarning(ex, "Failed to read cookie status from {Path}", path);
             return new CookieStatus(false, 0, false, null, path);
         }
     }
 
-    public static async Task SaveNetscapeCookiesAsync(string content)
+    public async Task SaveNetscapeCookiesAsync(string content)
     {
         RuntimePaths.EnsureDirectories();
         var tempFile = CookieFilePath + ".tmp";
@@ -65,24 +71,24 @@ public static class YouTubeCookieService
         // reports "does not look like a Netscape format cookies file".
         await File.WriteAllTextAsync(tempFile, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         File.Move(tempFile, CookieFilePath, overwrite: true);
-        Log.Information("Saved {Length} bytes of cookies to {Path}", content.Length, CookieFilePath);
+        _logger.LogInformation("Saved {Length} bytes of cookies to {Path}", content.Length, CookieFilePath);
     }
 
-    public static void DeleteCookies()
+    public void DeleteCookies()
     {
         try
         {
             if (File.Exists(CookieFilePath))
                 File.Delete(CookieFilePath);
-            Log.Information("Deleted cookies file at {Path}", CookieFilePath);
+            _logger.LogInformation("Deleted cookies file at {Path}", CookieFilePath);
         }
         catch (Exception ex)
         {
-            Log.Warning(ex, "Failed to delete cookies file");
+            _logger.LogWarning(ex, "Failed to delete cookies file");
         }
     }
 
-    public static async Task<bool> SaveCookiesFromManagerAsync(CoreWebView2CookieManager cookieManager)
+    public async Task<bool> SaveCookiesFromManagerAsync(CoreWebView2CookieManager cookieManager)
     {
         try
         {
@@ -136,24 +142,24 @@ public static class YouTubeCookieService
             if (count > 0)
             {
                 await SaveNetscapeCookiesAsync(sb.ToString());
-                Log.Information("Extracted and saved {Count} cookies from WebView2", count);
+                _logger.LogInformation("Extracted and saved {Count} cookies from WebView2", count);
                 return true;
             }
             return false;
         }
         catch (Exception ex)
         {
-            Log.Warning(ex, "Failed to extract cookies from WebView2");
+            _logger.LogWarning(ex, "Failed to extract cookies from WebView2");
             return false;
         }
     }
 
-    public static void ShowLoginWindow(IWin32Window? owner, Action<bool, string>? onCompleted = null, ApplicationContext? messageLoop = null)
+    public void ShowLoginWindow(IWin32Window? owner, Action<bool, string>? onCompleted = null, ApplicationContext? messageLoop = null)
     {
-        Log.Information("YouTube sign-in window: creating form (owner={Owner}, hostThread={Hosted})", owner != null, messageLoop != null);
+        _logger.LogInformation("YouTube sign-in window: creating form (owner={Owner}, hostThread={Hosted})", owner != null, messageLoop != null);
         var form = new Form
         {
-            Text = "YouTube Login & Auto-Cookie Sync — Tanzeel",
+            Text = "YouTube Login & Auto-Cookie Sync - Tanzeel",
             Width = 900,
             Height = 720,
             StartPosition = FormStartPosition.CenterScreen,
@@ -161,7 +167,7 @@ public static class YouTubeCookieService
             FormBorderStyle = FormBorderStyle.Sizable,
             MinimizeBox = false,
             MaximizeBox = true,
-            // Always visible on top while signing in — the window must never be
+            // Always visible on top while signing in - the window must never be
             // lost behind other applications, and it stays open after success
             // so the operator actually sees the confirmation.
             TopMost = true
@@ -170,7 +176,7 @@ public static class YouTubeCookieService
         var statusStrip = new StatusStrip();
         var statusLabel = new ToolStripStatusLabel
         {
-            Text = "Loading YouTube login… Please sign in to your Google / YouTube account.",
+            Text = "Loading YouTube login. Please sign in to your Google / YouTube account.",
             Spring = true,
             TextAlign = System.Drawing.ContentAlignment.MiddleLeft
         };
@@ -198,7 +204,7 @@ public static class YouTubeCookieService
                 // Re-assert after WebView2 initialization as well.
                 form.TopMost = true;
                 form.Activate();
-                Log.Information("YouTube sign-in window: WebView2 environment created");
+                _logger.LogInformation("YouTube sign-in window: WebView2 environment created");
 
                 webView.NavigationCompleted += async (_, e) =>
                 {
@@ -225,7 +231,7 @@ public static class YouTubeCookieService
                         if (hasAuth)
                         {
                             completed = true;
-                            statusLabel.Text = "✓ Authentication detected! Saving cookies…";
+                            statusLabel.Text = "Authentication detected! Saving cookies.";
                             statusLabel.ForeColor = System.Drawing.Color.Green;
 
                             var saved = await SaveCookiesFromManagerAsync(manager);
@@ -234,7 +240,7 @@ public static class YouTubeCookieService
                                 // Keep the window open: auto-closing 1.2s after
                                 // success made it vanish before the operator ever
                                 // saw it, which read as "nothing happened".
-                                statusLabel.Text = "✓ Signed in — YouTube cookies saved. You can close this window now.";
+                                statusLabel.Text = "Signed in - YouTube cookies saved. You can close this window now.";
                                 onCompleted?.Invoke(true, "Cookies synced successfully.");
                             }
                         }
@@ -246,7 +252,7 @@ public static class YouTubeCookieService
             }
             catch (Exception ex)
             {
-                Log.Error(ex, "Failed to initialize WebView2 in login window");
+                _logger.LogError(ex, "Failed to initialize WebView2 in login window");
                 statusLabel.Text = "Error: " + ex.Message;
                 statusLabel.ForeColor = System.Drawing.Color.Red;
             }
@@ -254,7 +260,7 @@ public static class YouTubeCookieService
 
         form.FormClosed += (_, _) =>
         {
-            Log.Information("YouTube sign-in window: FormClosed fired (completed={Completed})", completed);
+            _logger.LogInformation("YouTube sign-in window: FormClosed fired (completed={Completed})", completed);
             if (!completed)
             {
                 onCompleted?.Invoke(false, "Login window was closed before sign-in completed.");
@@ -285,6 +291,6 @@ public static class YouTubeCookieService
             messageLoop.MainForm = form;
         }
 
-        Log.Information("YouTube sign-in window: shown, handle={Handle}, visible={Visible}", form.IsHandleCreated, form.Visible);
+        _logger.LogInformation("YouTube sign-in window: shown, handle={Handle}, visible={Visible}", form.IsHandleCreated, form.Visible);
     }
 }

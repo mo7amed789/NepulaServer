@@ -309,7 +309,7 @@ class DownloadPage(Page):
 
     @staticmethod
     def _field(text: str, widget: QWidget) -> QVBoxLayout:
-        """Apple-style form field: a small caption above the control."""
+        """Fluent form field: a small caption above the control."""
         caption = QLabel(text)
         caption.setObjectName("FieldCaption")
         widget.setMinimumWidth(120)
@@ -503,19 +503,6 @@ class DownloadPage(Page):
                     )
                     if answer == QMessageBox.Yes:
                         self._submit(queue_only, allow_duplicate=True)
-                    return
-                if error.status == 403 or "license" in code_lower:
-                    box = QMessageBox(self)
-                    box.setIcon(QMessageBox.Warning)
-                    box.setWindowTitle("License activation required")
-                    box.setText(str(error))
-                    if error.fix:
-                        box.setInformativeText(error.fix)
-                    open_settings = box.addButton("Open License Settings", QMessageBox.AcceptRole)
-                    box.addButton(QMessageBox.Close)
-                    box.exec()
-                    if box.clickedButton() == open_settings:
-                        self.navigate_requested.emit(4, 3)
                     return
                 err_text = f"{error.code} {error} {error.fix}".lower()
                 if "bot" in err_text or "cookie" in err_text or "authenticationrequired" in err_text:
@@ -1342,9 +1329,10 @@ class OverviewPage(Page):
 
 
 class SettingsPage(Page):
-    """Settings covering Appearance, Behaviour, Files & Server, Licensing, YouTube."""
+    """Settings covering Appearance, Behaviour, Files & Server, YouTube."""
 
     theme_changed = Signal(bool)
+    accent_changed = Signal(str)
     font_changed = Signal(str)
     pref_changed = Signal(str, object)
     server_url_changed = Signal(str)
@@ -1357,7 +1345,7 @@ class SettingsPage(Page):
         self.runner = None
         self._prefs = preferences if preferences is not None else {}
 
-        self.tabs = SegmentedTabs(["Appearance", "Behaviour", "Files && Server", "Licensing", "YouTube"])
+        self.tabs = SegmentedTabs(["Appearance", "Behaviour", "Files && Server", "YouTube"])
         self.tabs.changed.connect(self._show_section)
         self.add(self.tabs)
 
@@ -1367,6 +1355,24 @@ class SettingsPage(Page):
         self.dark.setChecked(bool(self._prefs.get("dark")))
         self.dark.checkedChanged = self.theme_changed.emit
         appearance.add(self.dark)
+
+        accent_row = QHBoxLayout()
+        accent_label = QLabel("Accent colour")
+        accent_label.setFixedWidth(200)
+        accent_row.addWidget(accent_label)
+        self.accent = QComboBox()
+        for key, info in theme.ACCENTS.items():
+            self.accent.addItem(info["label"], key)
+        saved_accent = self._prefs.get("accent", "teal")
+        accent_idx = self.accent.findData(saved_accent)
+        if accent_idx >= 0:
+            self.accent.setCurrentIndex(accent_idx)
+        self.accent.currentIndexChanged.connect(
+            lambda _: self.accent_changed.emit(self.accent.currentData())
+        )
+        accent_row.addWidget(self.accent)
+        accent_row.addStretch(1)
+        appearance.add_layout(accent_row)
 
         font_row = QHBoxLayout()
         font_label = QLabel("Font size")
@@ -1445,47 +1451,6 @@ class SettingsPage(Page):
         self.files_card = files
         self.add(files)
 
-        # -- licensing --------------------------------------------------------
-        licence = Card("License & Activation")
-        self.license_badge = Badge("Checking…", "info")
-        licence.add(self.license_badge)
-        self.license_detail = QLabel("—")
-        self.license_detail.setObjectName("Muted")
-        self.license_detail.setWordWrap(True)
-        licence.add(self.license_detail)
-
-        copy_hash_btn = QPushButton("Copy machine hash")
-        copy_hash_btn.clicked.connect(self._copy_machine_hash)
-        licence.add_layout(row(copy_hash_btn, 1))
-
-        licence.add(QLabel("Licensing server URL"))
-        self.licensing_url = QLineEdit()
-        self.licensing_url.setPlaceholderText("https://localhost:7087 or http://localhost:5244")
-        save_lic_url = QPushButton("Save & Test URL")
-        save_lic_url.clicked.connect(lambda: self._save_licensing_url(force=False))
-        force_lic_url = QPushButton("Force Save")
-        force_lic_url.clicked.connect(lambda: self._save_licensing_url(force=True))
-        licence.add_layout(row(self.licensing_url, save_lic_url, force_lic_url))
-
-        licence.add(QLabel("License key"))
-        key_row = QHBoxLayout()
-        self.license_key = QLineEdit()
-        self.license_key.setPlaceholderText("NBL-XXXX-XXXX-XXXX-XXXX")
-        self.license_key.setMaximumWidth(320)
-        activate = QPushButton("Activate license")
-        activate.setObjectName("Primary")
-        activate.clicked.connect(self._activate)
-        verify = QPushButton("Refresh status")
-        verify.clicked.connect(self.refresh)
-        key_row.addWidget(self.license_key)
-        key_row.addWidget(activate)
-        key_row.addWidget(verify)
-        key_row.addStretch(1)
-        licence.add_layout(key_row)
-        self.license_card = licence
-        self.add(licence)
-        self._machine_hash = ""
-
         # -- youtube ----------------------------------------------------------
         youtube = Card("YouTube & Authentication")
         youtube.add(QLabel("Sign in once with Google so downloads use your cookies and avoid bot checks."))
@@ -1540,7 +1505,6 @@ class SettingsPage(Page):
             self.appearance_card,
             self.behaviour_card,
             self.files_card,
-            self.license_card,
             self.youtube_card,
         )
         for position, card in enumerate(cards):
@@ -1551,62 +1515,6 @@ class SettingsPage(Page):
         if not url:
             return
         self.server_url_changed.emit(url)
-
-    def _copy_machine_hash(self) -> None:
-        if self._machine_hash:
-            QApplication.clipboard().setText(self._machine_hash)
-            self.notify.emit("Machine hash copied to clipboard.", "info")
-
-    # -- actions --------------------------------------------------------------
-    def _save_licensing_url(self, force: bool = False) -> None:
-        url = self.licensing_url.text().strip()
-
-        def work():
-            return api.set_licensing_url(url, force=force)
-
-        def on_done(res: dict):
-            if res.get("saved"):
-                self.licensing_url.setText(res.get("baseUrl") or url)
-                msg = "Licensing URL verified and saved." if res.get("reachable") else "Licensing URL saved (offline)."
-                self.notify.emit(msg, "success" if res.get("reachable") else "warning")
-            else:
-                self.notify.emit(res.get("detail") or "Could not reach licensing server.", "danger")
-            self.refresh()
-
-        if self.runner:
-            self.runner(work, on_done, lambda msg: self.notify.emit(msg, "danger"))
-        else:
-            try:
-                on_done(work())
-            except api.ApiError as error:
-                self.notify.emit(str(error), "danger")
-
-    def _activate(self) -> None:
-        key = self.license_key.text().strip()
-        if not key:
-            self.notify.emit("Enter a licence key first.", "warning")
-            return
-        if self.runner:
-            self.runner(
-                lambda: api.activate_license(key),
-                lambda result: self._activated(result),
-                lambda message: self.notify.emit(message, "danger"),
-            )
-            return
-        try:
-            result = api.activate_license(key)
-        except api.ApiError as error:
-            self.notify.emit(str(error), "danger")
-            return
-        self._activated(result)
-
-    def _activated(self, result: dict) -> None:
-        if result and result.get("success"):
-            self.notify.emit(result.get("message") or "License activated.", "success")
-            self.license_key.clear()
-        else:
-            self.notify.emit((result or {}).get("message") or "License was rejected.", "danger")
-        self.refresh()
 
     def _import_cookies(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -1664,7 +1572,6 @@ class SettingsPage(Page):
 
     # -- state ----------------------------------------------------------------
     def set_palette_tokens(self, palette: dict) -> None:
-        self.license_badge.set_palette_tokens(palette)
         self.tabs.set_palette_tokens(palette)
         for widget in (
             self.dark,
@@ -1678,41 +1585,13 @@ class SettingsPage(Page):
             widget.set_palette_tokens(palette)
 
     def refresh(self) -> None:
+        downloads = os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"), "Tanzeel", "Downloads")
         try:
-            status = api.setup_status()
-        except api.ApiError as error:
-            self.license_badge.set_status("Server offline", "danger")
-            self.license_detail.setText(str(error))
-        else:
-            licensed = bool(status.get("isLicensed"))
-            self.license_badge.set_status(
-                "Activated" if licensed else "Not activated",
-                "success" if licensed else "danger",
-            )
-            configured = status.get("licensingConfigured")
-            self._machine_hash = str(status.get("machineHash") or "")
-            base_url = status.get("licensingBaseUrl") or ""
-            if base_url and not self.licensing_url.hasFocus():
-                self.licensing_url.setText(base_url)
-            self.license_detail.setText(
-                "Machine hash  "
-                + (self._machine_hash or "—")
-                + "\n"
-                + "Licensing server  "
-                + (base_url if configured else "not configured (set URL below)")
-                + "\n"
-                + "Local IP  "
-                + str(status.get("localIp") or "—")
-                + " : "
-                + str(status.get("port") or 5000)
-            )
-            downloads = os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"), "Tanzeel", "Downloads")
-            try:
-                dash = api.dashboard()
-                downloads = (dash.get("storage") or {}).get("downloadsFolder") or downloads
-            except api.ApiError:
-                pass
-            self.folder_label.setText(downloads)
+            dash = api.dashboard()
+            downloads = (dash.get("storage") or {}).get("downloadsFolder") or downloads
+        except api.ApiError:
+            pass
+        self.folder_label.setText(downloads)
 
         try:
             cookies = api.cookie_status()

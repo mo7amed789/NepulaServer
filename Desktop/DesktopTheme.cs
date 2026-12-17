@@ -39,7 +39,7 @@ internal static class DesktopTheme
     public static Color Info { get; private set; } = Color.FromArgb(0x25, 0x63, 0xEB);
     public static Color InfoBg { get; private set; } = Color.FromArgb(0xDB, 0xEA, 0xFE);
 
-    /// <summary>Brand-navy sidebar used by the pharmacy app's header bar.</summary>
+    /// <summary>Brand deep-teal sidebar used by the pharmacy app's header bar.</summary>
     public static Color OnHeader => Color.White;
     public static Color OnHeaderMuted => Blend(Sidebar, Color.White, 0.62);
     public static Color NavActive => Blend(Sidebar, Color.White, 0.14);
@@ -53,13 +53,13 @@ internal static class DesktopTheme
         // standard TextBox/ComboBox/Panel controls.
         Surface = dark ? Color.FromArgb(0x2C, 0x2C, 0x2C) : Color.White;
         Ink = dark ? Color.FromArgb(0xF2, 0xF2, 0xF2) : Color.FromArgb(0x1B, 0x1B, 0x1B);
-        Muted = dark ? Color.FromArgb(0xA9, 0xA9, 0xA9) : Color.FromArgb(0x61, 0x61, 0x61);
+        Muted = dark ? Color.FromArgb(0xB8, 0xB8, 0xB8) : Color.FromArgb(0x61, 0x61, 0x61);
         Accent = dark ? Color.FromArgb(0x14, 0xB8, 0xA6) : Color.FromArgb(0x0D, 0x94, 0x88);
         AccentHover = dark ? Color.FromArgb(0x2D, 0xD4, 0xBF) : Color.FromArgb(0x14, 0xB8, 0xA6);
         // The branded header keeps the pharmacy teal in both themes.
         Sidebar = Color.FromArgb(0x0B, 0x3B, 0x39);
         SidebarBottom = Color.FromArgb(0x08, 0x2B, 0x2A);
-        Border = dark ? Color.FromArgb(0x45, 0x45, 0x45) : Color.FromArgb(0xE0, 0xE0, 0xE0);
+        Border = dark ? Color.FromArgb(0x4B, 0x4B, 0x4B) : Color.FromArgb(0xE0, 0xE0, 0xE0);
         RowAlt = dark ? Color.FromArgb(0x32, 0x32, 0x32) : Color.FromArgb(0xF7, 0xF7, 0xF7);
         Selection = dark ? Color.FromArgb(0x3B, 0x4C, 0x5E) : Color.FromArgb(0xDC, 0xEA, 0xF7);
         InputFill = dark ? Color.FromArgb(0x3A, 0x3A, 0x3A) : Color.White;

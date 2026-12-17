@@ -1,8 +1,9 @@
-﻿<!DOCTYPE html>
-<html lang="en" dir="ltr">
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0B3B39">
     <title>Tanzeel Server Pro — Setup</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <link rel="stylesheet" href="/static/index.min.css">
@@ -101,40 +102,7 @@
             </div>
 
 
-            <!-- Licensing server link: editable here, no appsettings.json edit or restart -->
-            <div id="licensingLinkSection">
-                <div class="mt-4">
-                    <h3 style="font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 12px;">Licensing Server URL</h3>
-                    <p style="color: var(--text-secondary); margin-bottom: 12px; font-size: 0.875rem;">
-                        عنوان خادم التراخيص (NebulaLicensingServer). أدخل العنوان ثم اضغط «حفظ واختبار» — يُصحَّح تلقائياً
-                        (البروتوكول والمنفذ والشرطة الأخيرة) ويُختبر قبل الاعتماد عليه.
-                        <br>افتراضي: <code>https://localhost:7087</code> (HTTPS) أو <code>http://localhost:5244</code>.
-                    </p>
-                    <div class="form-group" style="display:flex; gap:8px; align-items:center;">
-                        <input type="text" id="licensingBaseUrl" class="form-control" placeholder="https://localhost:7087"
-                               autocomplete="off" spellcheck="false" style="flex:1;">
-                        <button type="button" class="btn btn-primary" id="btnSaveLicensingUrl">حفظ واختبار</button>
-                    </div>
-                    <div id="licensingUrlResult" class="error-message" style="display:none;"></div>
-                    <p id="licensingUrlSource" style="color: var(--text-muted); font-size: 0.75rem; margin-top: 6px;"></p>
-                </div>
-            </div>
-            <div id="licenseSection">
-                <div class="mt-4">
-                    <h3 style="font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 12px;">License Activation</h3>
-                    <p style="color: var(--text-secondary); margin-bottom: 16px; font-size: 0.875rem;">Please enter your Tanzeel Server Pro license key to activate your server.</p>
-                    
-                    <form id="licenseForm" onsubmit="submitLicense(event)">
-                        <div class="form-group">
-                            <input type="text" id="licenseKey" class="form-control" placeholder="XXXX-XXXX-XXXX-XXXX" required autocomplete="off">
-                            <div id="licenseError" class="error-message">Invalid license key.</div>
-                        </div>
-                        <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center;" id="submitLicenseBtn">Activate License</button>
-                    </form>
-                </div>
-            </div>
-
-            <div id="pairingSection" style="display: none;">
+            <div id="pairingSection">
                 <div class="mt-4">
                     <h3 style="font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 12px;">System Status</h3>
                     <ul id="statusList" class="status-list">
@@ -257,142 +225,7 @@
             } catch (e) { }
         }
 
-        async function initSetupPage() {
-            try {
-                const res = await fetch('/api/setup/status');
-                if (!res.ok) return;
-                const data = await res.json();
-                if (data.isLicensed) {
-                    document.getElementById('licenseSection').style.display = 'none';
-                    document.getElementById('pairingSection').style.display = 'block';
-                    applySetupStatus(data);
-                } else if (data.licensingConfigured === false) {
-                    const errorDiv = document.getElementById('licenseError');
-                    errorDiv.textContent = 'لم يُضبط عنوان خادم التراخيص بعد: املأ الحقل أعلاه واضغط «حفظ واختبار».';
-                    errorDiv.style.display = 'block';
-                }
-            } catch (_) { }
-        }
-
-        // Pull the real reason out of any error shape the server sends:
-        // {error:{reason,fix}} (ErrorCatalog), {error:"string"}, {detail}, {message}.
-        function extractErrorReason(data, res, fallback) {
-            if (data && typeof data === 'object') {
-                const err = data.error;
-                if (err && typeof err === 'object') {
-                    const parts = [];
-                    if (err.reason) parts.push(String(err.reason));
-                    else if (err.title) parts.push(String(err.title));
-                    if (err.fix) parts.push('Fix: ' + err.fix);
-                    if (parts.length) return parts.join(' ');
-                }
-                if (typeof err === 'string' && err) return err;
-                if (data.detail) return String(data.detail);
-                if (data.message) return String(data.message);
-            }
-            return res ? (fallback + ' (HTTP ' + res.status + ')') : fallback;
-        }
-
-        async function submitLicense(e) {
-            e.preventDefault();
-            const btn = document.getElementById('submitLicenseBtn');
-            const errorDiv = document.getElementById('licenseError');
-            const key = document.getElementById('licenseKey').value.trim();
-            
-            errorDiv.style.display = 'none';
-            btn.disabled = true;
-            btn.textContent = 'Activating...';
-            
-            try {
-                const res = await fetch('/api/setup/license', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ licenseKey: key })
-                });
-                
-                if (!res.ok) {
-                    const data = await res.json().catch(() => ({}));
-                    throw new Error(extractErrorReason(data, res, 'Failed to activate license'));
-                }
-                
-                // Success
-                document.getElementById('licenseSection').style.display = 'none';
-                document.getElementById('pairingSection').style.display = 'block';
-                loadSetupStatus();
-                
-            } catch (err) {
-                errorDiv.textContent = err.message;
-                errorDiv.style.display = 'block';
-                btn.disabled = false;
-                btn.textContent = 'Activate License';
-            }
-        }
-
-
-        // ---- licensing server URL (normalised + tested, no restart needed) ----
-        async function loadLicensingUrl() {
-            try {
-                const res = await fetch('/api/setup/licensing');
-                if (!res.ok) return;
-                const data = await res.json();
-                const input = document.getElementById('licensingBaseUrl');
-                const src = document.getElementById('licensingUrlSource');
-                if (input && !input.value) input.value = data.baseUrl || '';
-                if (src) {
-                    src.textContent = data.configured
-                        ? 'محفوظ من: ' + (data.source === 'saved' ? 'إعدادات هذه الأداة' : 'appsettings.json')
-                        : 'لم يُضبط بعد — أدخل العنوان أعلاه.';
-                }
-            } catch (_) { }
-        }
-
-        function showLicensingResult(ok, text, notes) {
-            const box = document.getElementById('licensingUrlResult');
-            if (!box) return;
-            const extra = (notes && notes.length) ? ' — ' + notes.join('، ') : '';
-            box.textContent = text + extra;
-            box.style.color = ok ? 'var(--success)' : 'var(--danger)';
-            box.style.display = 'block';
-        }
-
-        async function saveLicensingUrl() {
-            const btn = document.getElementById('btnSaveLicensingUrl');
-            const input = document.getElementById('licensingBaseUrl');
-            const url = (input.value || '').trim();
-            btn.disabled = true;
-            btn.textContent = 'جارٍ الاختبار...';
-            try {
-                const res = await fetch('/api/setup/licensing', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ baseUrl: url })
-                });
-                const data = await res.json().catch(() => ({}));
-                if (res.ok && data.success) {
-                    if (input.value !== data.baseUrl) input.value = data.baseUrl;
-                    showLicensingResult(true, 'تم الحفظ والاتصال ناجح: ' + data.baseUrl, data.notes);
-                    loadSetupStatus();
-                } else {
-                    showLicensingResult(false, extractErrorReason(data, res, 'فشل الحفظ أو الاتصال.'), data.notes);
-                    if (data.baseUrl) input.value = data.baseUrl;
-                }
-            } catch (err) {
-                showLicensingResult(false, 'تعذّر إرسال الطلب: ' + err.message, null);
-            } finally {
-                btn.disabled = false;
-                btn.textContent = 'حفظ واختبار';
-            }
-        }
-
-        document.addEventListener('DOMContentLoaded', function () {
-            const b = document.getElementById('btnSaveLicensingUrl');
-            if (b) b.addEventListener('click', saveLicensingUrl);
-            const i = document.getElementById('licensingBaseUrl');
-            if (i) i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveLicensingUrl(); } });
-            loadLicensingUrl();
-        });
-
-        initSetupPage();
+        loadSetupStatus();
     </script>
     <script src="/static/animations.min.js"></script>
 </body>

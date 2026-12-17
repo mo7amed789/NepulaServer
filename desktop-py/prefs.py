@@ -8,6 +8,7 @@ import sys
 
 DEFAULTS = {
     "dark": False,
+    "accent": "teal",
     "font_scale": "normal",
     "close_to_tray": True,
     "notify_on_completion": True,

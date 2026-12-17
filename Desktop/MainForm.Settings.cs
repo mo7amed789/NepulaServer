@@ -3,11 +3,9 @@ using System.Text.Json;
 using System.Windows.Forms;
 using NebulaServer.Helpers;
 using NebulaServer.Models.Dashboard;
-using NebulaServer.Models.Pairing;
 using NebulaServer.Services;
 using NebulaServer.Services.Pairing;
 using NebulaServer.Services.Server;
-using QRCoder;
 using static NebulaServer.Desktop.DesktopTheme;
 
 namespace NebulaServer.Desktop;
@@ -41,13 +39,9 @@ internal sealed partial class MainForm
         var qrButton = Button("Show pairing code", () => { });
         qrButton.Click += async (_, _) => await BusyAsync(qrButton, async () =>
         {
-            var pairing = await _services.GetRequiredService<IPairingService>().GetPairingInfoAsync();
-            var state = _services.GetRequiredService<ServerStateService>().Get();
-            var payload = new PairingPayload { ServerId = pairing.ServerId, PairingKey = pairing.PairingKey, DeviceId = state.DeviceId, LocalIp = state.LocalIp, Port = state.Port, Version = state.Version };
-            using var generator = new QRCodeGenerator();
-            using var data = generator.CreateQrCode(JsonSerializer.Serialize(payload), QRCodeGenerator.ECCLevel.Q);
-            using var qr = new PngByteQRCode(data);
-            using var stream = new MemoryStream(qr.GetGraphic(8));
+            var presentation = _services.GetRequiredService<PairingPresentationService>();
+            var payload = await presentation.BuildPayloadAsync();
+            using var stream = new MemoryStream(presentation.CreateQrPng(JsonSerializer.Serialize(payload), pixelsPerModule: 8));
             using var image = Image.FromStream(stream);
             var old = _pairingQr.Image; _pairingQr.Image = new Bitmap(image); old?.Dispose();
             _pairingQr.Visible = true;
@@ -72,8 +66,6 @@ internal sealed partial class MainForm
     private Control BuildSettingsPage()
     {
         var stack = Stack();
-        var licenseCard = BuildLicenseSettingsCard();
-        stack.Controls.Add(licenseCard);
         var behavior = Card("Desktop behavior");
         var close = new ToggleSwitch { Text = "Keep running in the system tray when I close the window", Dock = DockStyle.Top, Width = 550, Checked = _preferences.CloseToTray, Margin = new Padding(0, 8, 0, 12) };
         close.CheckedChanged += (_, _) => { _preferences.CloseToTray = close.Checked; SavePreferences(); };
@@ -108,7 +100,7 @@ internal sealed partial class MainForm
         var btnImportCookies = Button("Import cookies.txt", () => ImportCookiesDialog());
         var btnClearCookies = Button("Clear Cookies", () =>
         {
-            YouTubeCookieService.DeleteCookies();
+            _cookies.DeleteCookies();
             UpdateCookieStatusUi();
         });
         cookiesCard.Controls.Add(Row(btnSyncCookies, btnImportCookies, btnClearCookies));
@@ -117,10 +109,11 @@ internal sealed partial class MainForm
         var about = Card("Tanzeel for Windows");
         about.Controls.Add(Label("Video, audio, playlists, and images — in a native Windows app.", 11));
         about.Controls.Add(Label("Ctrl+N  New download     ·     Ctrl+J  Downloads\nDouble-click a completed download to open it with your default media app.", 10));
+        about.Controls.Add(Label("NepulaServer is open source under the MIT License.", 9));
         about.Controls.Add(Label("Settings are saved automatically. Your existing download history is preserved.", 9));
         stack.Controls.Add(about);
         var page = ScrollPage(stack);
-        var sections = Row(Button("License & Activation", () => page.ScrollControlIntoView(licenseCard)), Button("Desktop behavior", () => page.ScrollControlIntoView(behavior)), Button("Your files", () => page.ScrollControlIntoView(files)), Button("YouTube & Cookies", () => page.ScrollControlIntoView(cookiesCard)), Button("Shortcuts", () => page.ScrollControlIntoView(about)));
+        var sections = Row(Button("Desktop behavior", () => page.ScrollControlIntoView(behavior)), Button("Your files", () => page.ScrollControlIntoView(files)), Button("YouTube & Cookies", () => page.ScrollControlIntoView(cookiesCard)), Button("Shortcuts", () => page.ScrollControlIntoView(about)));
         var layout = new Panel();
         page.Dock = DockStyle.Fill; sections.Dock = DockStyle.Top;
         layout.Controls.Add(page); layout.Controls.Add(sections);
@@ -130,7 +123,7 @@ internal sealed partial class MainForm
 
     private void UpdateCookieStatusUi()
     {
-        var status = YouTubeCookieService.GetStatus();
+        var status = _cookies.GetStatus();
         if (status.Exists)
         {
             _cookieStatusLabel.Text = status.IsLoggedIn
@@ -157,7 +150,7 @@ internal sealed partial class MainForm
             try
             {
                 var content = File.ReadAllText(ofd.FileName);
-                _ = YouTubeCookieService.SaveNetscapeCookiesAsync(content);
+                _ = _cookies.SaveNetscapeCookiesAsync(content);
                 UpdateCookieStatusUi();
                 MessageBox.Show(this, "Cookies imported successfully!", "Tanzeel", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }

@@ -66,7 +66,6 @@ internal sealed partial class MainForm
         var retry = Button("Retry", () => { });
         retry.Click += async (_, _) => await BusyAsync(retry, async () =>
         {
-            if (!EnsureActivatedForDownload()) return;
             var row = SelectedJob();
             if (row.State is not ("FAILED" or "CANCELED")) throw new InvalidOperationException("Only failed or canceled downloads can be retried.");
             var request = JsonSerializer.Deserialize<JobRequest>(row.Snapshot.RequestJson) ?? throw new InvalidOperationException("The original download options are missing.");
@@ -132,13 +131,9 @@ internal sealed partial class MainForm
             }
             RenderQueue();
             RenderOverview(snapshot.dashboard);
-            UpdateLicenseUi();
             var runtime = snapshot.dashboard.Runtime;
-            var licensed = _services.GetRequiredService<NebulaServer.Services.Core.LicenseService>().IsActivated;
-            _sidebarStatus.Text = !licensed
-                ? "●  Activation required"
-                : runtime.PythonReady ? "●  Engine ready" : "●  Engine starting";
-            _status.Text = $"{(licensed ? (runtime.PythonReady ? "●  Engine ready" : "◌  Engine starting") : "◌  Activation required")}     ·     {snapshot.dashboard.Queue.RunningJobs} active     ·     {snapshot.dashboard.Queue.QueuedJobs} queued     ·     {snapshot.dashboard.Storage.FreeSpaceBytes / 1073741824d:0.0} GB free";
+            _sidebarStatus.Text = runtime.PythonReady ? "●  Engine ready" : "●  Engine starting";
+            _status.Text = $"{(runtime.PythonReady ? "●  Engine ready" : "◌  Engine starting")}     ·     {snapshot.dashboard.Queue.RunningJobs} active     ·     {snapshot.dashboard.Queue.QueuedJobs} queued     ·     {snapshot.dashboard.Storage.FreeSpaceBytes / 1073741824d:0.0} GB free";
         }
         catch (OperationCanceledException) when (_closing.IsCancellationRequested) { }
         catch (Exception ex)
@@ -258,7 +253,7 @@ internal sealed partial class MainForm
         {
             double.TryParse(row.Progress.TrimEnd('%'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var progress);
             var bounds = new Rectangle(e.CellBounds.X + 8, e.CellBounds.Y + 20, Math.Max(8, e.CellBounds.Width - 16), 5);
-            using var track = new SolidBrush(DesktopTheme.IsDark ? Color.FromArgb(0x45, 0x45, 0x45) : Color.FromArgb(0xE6, 0xE6, 0xE6));
+            using var track = new SolidBrush(DesktopTheme.IsDark ? Color.FromArgb(0x4B, 0x4B, 0x4B) : Color.FromArgb(0xE6, 0xE6, 0xE6));
             e.Graphics!.FillRectangle(track, bounds);
             using var fill = new SolidBrush(color);
             e.Graphics.FillRectangle(fill, bounds.X, bounds.Y, (float)(bounds.Width * Math.Clamp(progress, 0, 100) / 100), bounds.Height);

@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.SignalR;
 using NebulaServer.Hubs;
-using NebulaServer.Services;
-using NebulaServer.Models; // 1. أضف هذا السطر للوصول إلى كلاس DownloadJob
+using NebulaServer.Models;
+using NebulaServer.Services.Jobs;
 
 namespace NebulaServer.Services.Dashboard;
 
@@ -24,22 +24,7 @@ public sealed class DashboardEventService : IDashboardEvents
     {
         return _hub.Clients.All.SendAsync(
             "JobProgress",
-            new NebulaServer.Models.JobStatusResponse
-            {
-                JobId = job.JobId,
-                State = job.State.ToString(),
-                ProgressPercentage = job.ProgressPercentage,
-                Speed = job.Speed,
-                Eta = job.Eta,
-                Message = job.Message,
-                OutputFileName = job.OutputFileName,
-                CompletedItems = job.CompletedItems.Values.OrderBy(item => item.Index).ToList(),
-                ManifestVersion = job.ManifestVersion,
-                EventSequence = job.EventSequence,
-                CompletedCount = job.CompletedItems.Values.Count(item => item.State == NebulaServer.Models.Jobs.TransferState.Completed),
-                TotalCount = job.CompletedItems.Count,
-                ThumbnailUrl = job.ThumbnailUrl
-            });
+            JobStatusResponseMapper.From(job));
     }
 
     // ملاحظة: إذا كانت الواجهة لديك تحتوي أيضاً على دوال أخرى بنفس المشكلة، 

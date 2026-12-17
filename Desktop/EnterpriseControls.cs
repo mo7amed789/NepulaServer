@@ -236,7 +236,7 @@ internal sealed class ToggleSwitch : CheckBox
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         var track = new Rectangle(Width - 44, (Height - 22) / 2, 40, 22);
         using var path = EnterpriseCard.Rounded(track, 11);
-        var offTrack = DesktopTheme.IsDark ? Color.FromArgb(0x45, 0x45, 0x45) : Color.FromArgb(0xE0, 0xE0, 0xE0);
+        var offTrack = DesktopTheme.IsDark ? Color.FromArgb(0x4B, 0x4B, 0x4B) : Color.FromArgb(0xE0, 0xE0, 0xE0);
         using var brush = new SolidBrush(Enabled && Checked ? DesktopTheme.Accent : offTrack);
         e.Graphics.FillPath(brush, path);
         e.Graphics.FillEllipse(Brushes.White, track.X + (Checked ? 20 : 2), track.Y + 2, 18, 18);

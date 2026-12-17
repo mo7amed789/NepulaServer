@@ -8,12 +8,12 @@ namespace NebulaServer.Services.Core;
 
 public sealed class RecoveryBoot
 {
-    private readonly JobStore _store;
-    private readonly JobQueueManager _queue;
+    private readonly IJobStore _store;
+    private readonly IJobQueue _queue;
     private readonly StreamingTransferService _streamingTransfers;
     private readonly RecoveryStateService _state;
 
-    public RecoveryBoot(JobStore store, JobQueueManager queue, StreamingTransferService streamingTransfers, RecoveryStateService state)
+    public RecoveryBoot(IJobStore store, IJobQueue queue, StreamingTransferService streamingTransfers, RecoveryStateService state)
     {
         _store = store;
         _queue = queue;

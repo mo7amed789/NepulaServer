@@ -211,7 +211,7 @@ class ProgressBarDelegate(QStyledItemDelegate):
 
 
 class Badge(QWidget):
-    """Inline status pill used outside tables (license, engine, cookies)."""
+    """Inline status pill used outside tables (engine, cookies)."""
 
     def __init__(self, text: str = "", kind: str = "info", parent: QWidget | None = None):
         super().__init__(parent)

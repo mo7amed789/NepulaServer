@@ -18,7 +18,8 @@ public class ServerState
 
     public DateTime LastUpdated { get; set; } = DateTime.UtcNow;
 
-    public bool IsLicensed { get; set; }
+    // Open source (MIT): no activation gate, so the server is always usable.
+    public bool IsLicensed { get; set; } = true;
 
     public string LicenseKey { get; set; } = "";
 

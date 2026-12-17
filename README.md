@@ -1,6 +1,6 @@
-﻿# NepulaServer
+# NepulaServer
 
-NepulaServer is a self-hosted media management backend built with ASP.NET Core. It provides a reliable API and web dashboard for media extraction, download queues, streaming transfers, device pairing, image retrieval, health monitoring, and license-aware deployments.
+NepulaServer is a self-hosted media management backend built with ASP.NET Core. It provides a reliable API and web dashboard for media extraction, download queues, streaming transfers, device pairing, image retrieval, health monitoring, and flexible local or hosted deployments.
 
 The project is designed for local-first operation: run it on a Windows server or workstation, connect clients over the local network, and keep downloaded media under your control.
 
@@ -12,7 +12,7 @@ The project is designed for local-first operation: run it on a Windows server or
 - Image extraction and cached image delivery for supported media pages
 - Browser dashboard, setup flow, pairing page, and server-state endpoints
 - Device pairing and local-network client support
-- Licensing and activation services for managed deployments
+- Open source under the MIT License — no license key or activation server required
 - Recovery, startup, health, and runtime monitoring services
 - Optional Android companion client under `NebulaMobileAndroid`
 - Python media helpers under `Python/nebula`
@@ -126,88 +126,21 @@ $env:Server__PublicUrl = "https://example.com"
 dotnet run --project .\NebulaServer.csproj
 ```
 
-Review the startup and licensing services before exposing the API outside a trusted network. Put public deployments behind HTTPS and a properly configured reverse proxy.
+Review the startup and pairing services before exposing the API outside a trusted network. Put public deployments behind HTTPS and a properly configured reverse proxy.
 
-## Licensing server link
+## Open-source licensing
 
-NepulaServer validates its license against [NebulaLicensingServer](https://github.com/mo7amed789/NebulaLicensingServer). The link stays inactive until `Licensing:BaseUrl` is set, so a plain clone runs unlicensed.
+NepulaServer is open source under the [MIT License](LICENSE). **No license key,
+activation, or NebulaLicensingServer is required** — the server, dashboard,
+desktop clients, and image tools work out of the box.
 
-### Configuration
-
-```json
-"Licensing": {
-  "BaseUrl": "https://license.example.com",
-  "LicenseKey": "",
-  "DeviceName": "",
-  "NebulaVersion": "1.0.0",
-  "HeartbeatMinutes": 30,
-  "RequestTimeoutSeconds": 15,
-  "RequireSignature": true,
-  "PublicKeyPem": "",
-  "AllowInvalidCertificate": false,
-  "MachineHashOverride": ""
-}
-```
-
-| Key | Meaning |
-| --- | --- |
-| `BaseUrl` | Licensing server origin. Empty disables licensing. |
-| `LicenseKey` | Key shipped with the install (`NBL-XXXX-XXXX-XXXX-XXXX`). A key saved through `POST /api/setup/license` wins over this. |
-| `DeviceName` | Name bound to the license. Defaults to the machine name. |
-| `HeartbeatMinutes` | Interval between background checks. |
-| `RequestTimeoutSeconds` | Per-request HTTP timeout. |
-| `RequireSignature` | Reject responses whose RSA signature does not verify. Disable only when debugging. |
-| `PublicKeyPem` | Pinned licensing-server public key. When empty it is fetched once and cached. |
-| `AllowInvalidCertificate` | Accept a self-signed certificate (on-premise or `dotnet dev-certs` only). |
-| `MachineHashOverride` | Fixed machine hash for testing. |
-
-### Endpoints used
-
-| Call | Purpose |
-| --- | --- |
-| `POST /api/client/activate` | binds the key to this machine's hash |
-| `POST /api/client/validate` | periodic check, returns the signed expiry |
-| `POST /api/client/heartbeat` | liveness, sent after each successful check |
-| `GET /api/client/public-key` | fetched once, cached at `%ProgramData%\Tanzeel\license-public-key.pem` |
-
-Responses are signed RSA-SHA256 over
-`licenseKey|machineHash|deviceName|nebulaVersion|serverId|expiresAt|signedAt|graceUntil|activated`
-(round-trip UTC dates) and verified with the licensing server key. `serverId` is the server's `deviceId`; `deviceName` is read back from `%ProgramData%\Tanzeel\license-binding.json`, written on activation.
-
-### Behaviour
-
-- Activation runs automatically at startup when a key is available from configuration, the binding file, or `POST /api/setup/license`.
-- `GET /api/server/state` exposes `isLicensed` and `licenseKey`.
-- **Machine binding:** SHA-256 over the Windows `MachineGuid`, machine name, `PROCESSOR_IDENTIFIER` and OS version. Moving the install to another machine requires reactivation.
-- **Offline grace:** when the licensing server cannot be reached, the install stays licensed until `offlineGraceUntilUtc` from the last signed response (7 days by default on the server side); after that it is revoked.
-- **Rejections** (unknown, revoked, expired, machine mismatch) revoke immediately.
-
-### Running the licensing server locally
-
-It needs SQL Server or LocalDB, generates its RSA key pair on first start under `NebulaLicensingServer/Keys`, and seeds an `admin` account (`admin123` in Development):
-
-```powershell
-cd NebulaLicensingServer
-dotnet run --project NebulaLicensingServer --urls "http://localhost:5244"
-```
-
-Issue a license, then point NepulaServer at it:
-
-```powershell
-$login = Invoke-RestMethod -Method Post http://localhost:5244/api/auth/login `
-    -ContentType application/json -Body '{"username":"admin","password":"admin123"}'
-$license = Invoke-RestMethod -Method Post https://localhost:7087/api/licenses `
-    -ContentType application/json -Headers @{ Authorization = "Bearer $($login.data.accessToken)" } `
-    -Body '{"validMonths":1}'
-$license.data.licenseKey
-```
-
-```powershell
-$env:Licensing__BaseUrl = "https://localhost:7087"
-$env:Licensing__LicenseKey = "NBL-XXXX-XXXX-XXXX-XXXX"
-$env:Licensing__AllowInvalidCertificate = "true"   # development certificate only
-dotnet run --project .\NebulaServer.csproj
-```
+- `GET /api/setup/status` reports `isLicensed: true` for compatibility with older
+  clients.
+- `POST /api/setup/license` and `GET/POST /api/setup/licensing` are harmless
+  no-op endpoints kept for backwards compatibility.
+- Any legacy `Licensing` configuration section, saved binding, or
+  `licensing-url.json` file is ignored. The licensing source files remain in the
+  tree only for compatibility and are not used to gate features.
 
 ## Android companion
 
@@ -236,41 +169,15 @@ Keep generated folders such as `bin`, `obj`, build caches, Python virtual-enviro
 - Restrict the server to trusted interfaces until authentication and HTTPS are configured.
 - Validate and limit outbound media URLs and downloaded content.
 - Store downloads and runtime state outside the source tree in production.
-- Review license and pairing behavior before enabling public access.
+- Review pairing and access behavior before enabling public access.
 
 ## License
 
-No open-source license has been declared in this repository. All rights are reserved unless a separate written license says otherwise.
+Released under the [MIT License](LICENSE).
+
+Copyright (c) 2026 Mohamed Jamal and NepulaServer contributors.
 
 ## Maintainer
 
 Maintained by [Mohamed Jamal](https://github.com/mo7amed789).
-
-## Licensing server base URL (editable at runtime)
-
-`Licensing:BaseUrl` no longer has to be typed into `appsettings.json` and followed
-by a restart, and a value that differs from the server by scheme, port or a
-trailing slash is normalised instead of failing later with an opaque mismatch.
-
-- **Setup page** (`/setup`): "Licensing Server URL" field with **Save & Test**.
-- `GET /api/setup/licensing` — effective URL, where it comes from
-  (`saved` / `appsettings`), and the value currently in appsettings.json.
-- `POST /api/setup/licensing` `{ "baseUrl": "https://localhost:7087" }` —
-  normalises, **tests, and only then saves**; add `"force": true` to save even
-  while the licensing server is offline.
-- The value is stored in `<Data>/licensing-url.json` (`%ProgramData%\Tanzeel` on
-  Windows) and takes precedence over appsettings, so it survives restarts and
-  upgrades. Sending an empty `baseUrl` clears it.
-
-What the normaliser fixes, with a note for every change: adds `https://` when the
-scheme is missing, adds the licensing server's ports for loopback hosts
-(7087 https / 5244 http), swaps a scheme that contradicts the port (`http://…:7087`
-→ `https`, `https://…:5244` → `http`), maps listen addresses (`0.0.0.0`, `*`) to
-`localhost`, and drops the trailing slash.
-
-The test calls `GET /api/client/public-key` — the same request the media server
-makes before activation — so a green result means the link really matches, and a
-failure says which part is wrong: closed port, unknown host, TLS/certificate,
-something else answering (404), or the media server itself instead of the
-licensing server.
 

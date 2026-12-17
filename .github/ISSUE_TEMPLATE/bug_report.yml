@@ -1,0 +1,70 @@
+name: Bug report
+description: Report something that is broken or not working as expected.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please search existing issues first to avoid duplicates.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected to happen instead.
+      placeholder: "When I start a download, ..."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can the issue be reproduced?
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See error ...
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where did it happen?
+      multiple: true
+      options:
+        - Web dashboard (/app)
+        - Setup page (/setup)
+        - Pairing page (/pairing)
+        - WinForms desktop app
+        - PySide6 desktop client (desktop-py)
+        - Android companion app
+        - API / server
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Release version or the commit hash you are running.
+      placeholder: "v1.0.0 / 1a2b3c4"
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and runtime
+      placeholder: "Windows 11, .NET 10, Python 3.12, Node 22"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and screenshots
+      description: Paste any relevant log output or attach screenshots. Remove secrets and personal paths first.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I removed any secrets, cookies, and private information from the report.
+          required: true

@@ -1,11 +1,8 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Channels;
@@ -13,19 +10,18 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NebulaServer.Models;
 using NebulaServer.Models.Dashboard;
 using NebulaServer.Models.Jobs;
 using NebulaServer.Services.Jobs;
-using NebulaServer.Services.Server;
 
 namespace NebulaServer.Services;
 
-public class JobQueueManager : BackgroundService
+public class JobQueueManager : BackgroundService, IJobQueue
 {
     private static readonly TimeSpan CleanupInterval = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan ArtifactRetention = TimeSpan.FromHours(24);
-    private static readonly object ConsoleOutputLock = new();
 
     // Coalesce SignalR progress broadcasts and intermediate playlist persistence
     // so fast downloads don't flood UI clients or stall pipe reading on SQLite sync-writes.
@@ -33,12 +29,12 @@ public class JobQueueManager : BackgroundService
     private static readonly long ItemPersistIntervalTicks = TimeSpan.FromSeconds(1).Ticks;
 
     private readonly ILogger<JobQueueManager> _logger;
-    private readonly PythonProcessService _python;
+    private readonly JobProcessRunner _processRunner;
+    private readonly JobConsoleReporter _console;
     private readonly StorageService _storage;
     private readonly IDashboardEvents _dashboardEvents;
     private readonly JobStore _jobStore;
     private readonly PlaylistEventBus _playlistEventBus;
-    private readonly ServerStateService? _serverState;
 
     private readonly ConcurrentDictionary<string, DownloadJob> _jobs = new();
     private readonly Channel<string> _queue = Channel.CreateUnbounded<string>(new UnboundedChannelOptions
@@ -49,7 +45,6 @@ public class JobQueueManager : BackgroundService
     });
 
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _activeJobTokens = new();
-    private readonly ConcurrentDictionary<string, double> _lastConsolePercent = new();
     private readonly ConcurrentDictionary<string, long> _lastProgressBroadcastTicks = new();
     private readonly ConcurrentDictionary<string, long> _lastItemPersistTicks = new();
 
@@ -65,15 +60,16 @@ public class JobQueueManager : BackgroundService
         IDashboardEvents dashboardEvents,
         JobStore jobStore,
         PlaylistEventBus playlistEventBus,
-        ServerStateService? serverState = null)
+        JobProcessRunner? processRunner = null,
+        JobConsoleReporter? console = null)
     {
         _logger = logger;
-        _python = python;
+        _processRunner = processRunner ?? new JobProcessRunner(python, NullLogger<JobProcessRunner>.Instance);
+        _console = console ?? new JobConsoleReporter(NullLogger<JobConsoleReporter>.Instance);
         _storage = storage;
         _dashboardEvents = dashboardEvents;
         _jobStore = jobStore;
         _playlistEventBus = playlistEventBus;
-        _serverState = serverState;
         _keepDownloads = configuration.GetValue("Storage:KeepDownloads", false);
 
         var defaultWorkers = Environment.ProcessorCount >= 8 ? 4 : 3;
@@ -318,17 +314,6 @@ public class JobQueueManager : BackgroundService
         try
         {
             token.ThrowIfCancellationRequested();
-            if (_serverState is not null && !_serverState.Get().IsLicensed)
-            {
-                await TransitionTerminalStateAsync(
-                    job,
-                    JobState.FAILED,
-                    "FAILED",
-                    "Download blocked: server is not activated. Activate a valid license key first.",
-                    TransferEventType.JobFailed);
-                _playlistEventBus.Complete(job.JobId);
-                return;
-            }
             job.Message = "Preparing job metadata";
             PersistJob(job);
             await _dashboardEvents.JobProgress(job);
@@ -339,46 +324,19 @@ public class JobQueueManager : BackgroundService
                 JsonSerializer.Serialize(new { JobId = job.JobId, Request = job.Request }),
                 token);
 
-            using var process = _python.StartProcess(jsonPath);
-            using var processKiller = token.Register(() =>
-            {
-                _logger.LogWarning("Killing python process for {JobId}", jobId);
-                try
-                {
-                    if (!process.HasExited)
-                        process.Kill(true);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Kill failed for {JobId}", jobId);
-                }
-            });
+            var result = await _processRunner.RunAsync(
+                jobId,
+                jsonPath,
+                line => ParseEngineMessageAsync(job, line),
+                token);
 
-            var errorBuffer = new StringBuilder();
-            var outputTask = ReadStandardOutputAsync(process, job, token);
-            var errorTask = ReadStandardErrorAsync(process, job, errorBuffer, token);
-
-            try
+            if (!result.Canceled)
             {
-                await process.WaitForExitAsync(token);
-            }
-            finally
-            {
-                try { await Task.WhenAll(outputTask, errorTask); }
-                finally
-                {
-                    if (token.IsCancellationRequested)
-                        await process.WaitForExitAsync(CancellationToken.None);
-                }
-            }
-
-            if (!token.IsCancellationRequested)
-            {
-                if (process.ExitCode != 0 && job.State != JobState.FAILED)
+                if (result.ExitCode != 0 && job.State != JobState.FAILED)
                 {
                     var failMessage = EngineProtocolParser.BuildFailureMessage(
-                        errorBuffer.ToString(),
-                        $"Python engine exited with code {process.ExitCode}.");
+                        result.ErrorOutput,
+                        $"Python engine exited with code {result.ExitCode}.");
                     await TransitionTerminalStateAsync(job, JobState.FAILED, "FAILED", failMessage, TransferEventType.JobFailed);
                 }
                 else if (job.State != JobState.COMPLETED && job.State != JobState.FAILED)
@@ -410,7 +368,7 @@ public class JobQueueManager : BackgroundService
         finally
         {
             _activeJobTokens.TryRemove(jobId, out _);
-            _lastConsolePercent.TryRemove(jobId, out _);
+            _console.Forget(jobId);
             _lastProgressBroadcastTicks.TryRemove(jobId, out _);
             _lastItemPersistTicks.TryRemove(jobId, out _);
         }
@@ -444,153 +402,26 @@ public class JobQueueManager : BackgroundService
     }
 
     // =========================================================================
-    // stdout / stderr Readers & Protocol Handling
+    // Engine Protocol Handling
     // =========================================================================
-
-    private async Task ReadStandardOutputAsync(Process process, DownloadJob job, CancellationToken token)
-    {
-        while (!token.IsCancellationRequested)
-        {
-            var line = await process.StandardOutput.ReadLineAsync(token);
-            if (line is null) break;
-            if (string.IsNullOrWhiteSpace(line)) continue;
-
-            if (line.Contains("JOB_PROGRESS|", StringComparison.Ordinal))
-                _logger.LogDebug("Python stdout [{JobId}]: {Line}", job.JobId, line);
-            else
-                _logger.LogInformation("Python stdout [{JobId}]: {Line}", job.JobId, line);
-
-            await ParseEngineMessageAsync(job, line);
-        }
-    }
-
-    private async Task ReadStandardErrorAsync(Process process, DownloadJob job, StringBuilder buffer, CancellationToken token)
-    {
-        while (!token.IsCancellationRequested)
-        {
-            var line = await process.StandardError.ReadLineAsync(token);
-            if (line is null) break;
-            if (string.IsNullOrWhiteSpace(line)) continue;
-
-            const int maxErrorCharacters = 64 * 1024;
-            if (line.Length > maxErrorCharacters) line = line[^maxErrorCharacters..];
-            if (buffer.Length + line.Length > maxErrorCharacters)
-                buffer.Remove(0, Math.Min(buffer.Length, buffer.Length + line.Length - maxErrorCharacters));
-            buffer.AppendLine(line);
-            _logger.LogWarning("Python stderr [{JobId}]: {Line}", job.JobId, line);
-        }
-    }
 
     private async Task ParseEngineMessageAsync(DownloadJob job, string line)
     {
         if (EngineProtocolParser.TryParseProgress(line, job.JobId, out var progressUpdate))
         {
-            job.CurrentProgress = progressUpdate.Progress;
-            job.ProgressPercentage = progressUpdate.ProgressPercentage;
-            job.Speed = progressUpdate.SpeedText;
-            job.Eta = progressUpdate.EtaText;
-
-            var percent = progressUpdate.Progress.Percent;
-            var previousPercent = _lastConsolePercent.GetOrAdd(job.JobId, -1);
-            if (percent >= 100 || percent - previousPercent >= 1 || previousPercent < 0)
-            {
-                _lastConsolePercent[job.JobId] = percent;
-                WriteConsoleDetails(job, progressUpdate.Progress.Status, $"{percent:F1}%", job.Speed, job.Eta);
-            }
-
-            if (!Throttled(_lastProgressBroadcastTicks, job.JobId, ProgressBroadcastIntervalTicks, percent >= 100))
-            {
-                await _dashboardEvents.DownloadProgressChanged(job.CurrentProgress);
-                await _dashboardEvents.JobProgress(job);
-            }
+            await HandleProgressAsync(job, progressUpdate);
             return;
         }
 
         if (EngineProtocolParser.TryParseStage(line, out var stage, out var details))
         {
-            if (string.Equals(stage, "ITEM_COMPLETED", StringComparison.OrdinalIgnoreCase))
-            {
-                if (job.Request.IsPlaylist && !string.IsNullOrWhiteSpace(details))
-                {
-                    job.Message = $"Item ready: {details}";
-                    if (!Throttled(_lastItemPersistTicks, job.JobId, ItemPersistIntervalTicks, force: false))
-                        PersistJob(job);
-                    if (!Throttled(_lastProgressBroadcastTicks, job.JobId, ProgressBroadcastIntervalTicks, force: false))
-                        await _dashboardEvents.JobProgress(job);
-                }
-                return;
-            }
-
-            job.State = EngineProtocolParser.MapStageToState(stage);
-            job.Message = string.IsNullOrWhiteSpace(details)
-                ? EngineProtocolParser.BuildDefaultStageMessage(stage, job.Request.IsPlaylist)
-                : details;
-
-            if (!string.Equals(stage, "COMPLETED", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(stage, "FAILED", StringComparison.OrdinalIgnoreCase))
-            {
-                job.Speed = string.Empty;
-                job.Eta = "Calculating...";
-            }
-
-            WriteConsoleDetails(job, stage, null, null, null, job.Message);
-            PersistJob(job);
-
-            job.CurrentProgress = new NebulaServer.Models.Jobs.DownloadProgress
-            {
-                JobId = job.JobId,
-                Status = stage,
-                Percent = -1,
-                DownloadedBytes = 0,
-                TotalBytes = 0,
-                SpeedBytesPerSecond = -1,
-                EtaSeconds = -1,
-                Timestamp = DateTime.UtcNow
-            };
-            await _dashboardEvents.DownloadProgressChanged(job.CurrentProgress);
-            await _dashboardEvents.JobProgress(job);
+            await HandleStageAsync(job, stage, details);
             return;
         }
 
         if (EngineProtocolParser.TryParseResult(line, out var outputName, out var originalTitle))
         {
-            if (job.Request.IsPlaylist)
-            {
-                var isFinalSummary = string.Equals(outputName, job.JobId, StringComparison.OrdinalIgnoreCase);
-                if (isFinalSummary)
-                {
-                    await TransitionTerminalStateAsync(job, job.State, "COMPLETED", "Playlist ready for download", TransferEventType.JobCompleted, percent: 100);
-                    _playlistEventBus.Complete(job.JobId);
-                    TriggerCompletionNotification();
-                    return;
-                }
-
-                var fileName = Path.GetFileName(outputName);
-                var indexPrefix = fileName.Split('_', 2)[0];
-                if (int.TryParse(indexPrefix, out var idx) && !job.CompletedItems.ContainsKey(idx))
-                {
-                    var item = TransferManifestHelper.BuildPlaylistItem(
-                        job, _storage.GetPlaylistDirectoryPath(job.JobId), fileName, idx, originalTitle);
-                    job.CompletedItems[idx] = item;
-                    TransferManifestHelper.BumpManifestVersion(job);
-                    AppendAndPersistEvent(job, TransferEventType.ItemReady, item, $"Item ready: {fileName}");
-                    _playlistEventBus.Publish(job.JobId, item);
-                }
-
-                job.Message = $"Playlist item ready: {fileName}";
-                PersistJob(job);
-                await _dashboardEvents.JobProgress(job);
-            }
-            else
-            {
-                job.OutputFileName = outputName;
-                if (originalTitle != null) job.OriginalTitle = originalTitle;
-                job.ProgressPercentage = "100%";
-                job.Speed = string.Empty;
-                job.Eta = string.Empty;
-                await TransitionTerminalStateAsync(job, JobState.COMPLETED, "COMPLETED", "File ready for download", TransferEventType.JobCompleted, percent: 100);
-                TriggerCompletionNotification();
-            }
+            await HandleResultAsync(job, outputName, originalTitle);
             return;
         }
 
@@ -598,6 +429,109 @@ public class JobQueueManager : BackgroundService
         {
             job.ThumbnailUrl = thumbnailUrl;
             await _dashboardEvents.JobProgress(job);
+        }
+    }
+
+    private async Task HandleProgressAsync(DownloadJob job, ParsedProgressUpdate progressUpdate)
+    {
+        job.CurrentProgress = progressUpdate.Progress;
+        job.ProgressPercentage = progressUpdate.ProgressPercentage;
+        job.Speed = progressUpdate.SpeedText;
+        job.Eta = progressUpdate.EtaText;
+
+        var percent = progressUpdate.Progress.Percent;
+        _console.ReportProgress(job, progressUpdate.Progress);
+
+        if (!Throttled(_lastProgressBroadcastTicks, job.JobId, ProgressBroadcastIntervalTicks, percent >= 100))
+        {
+            await _dashboardEvents.DownloadProgressChanged(job.CurrentProgress);
+            await _dashboardEvents.JobProgress(job);
+        }
+    }
+
+    private async Task HandleStageAsync(DownloadJob job, string stage, string? details)
+    {
+        if (string.Equals(stage, "ITEM_COMPLETED", StringComparison.OrdinalIgnoreCase))
+        {
+            if (job.Request.IsPlaylist && !string.IsNullOrWhiteSpace(details))
+            {
+                job.Message = $"Item ready: {details}";
+                if (!Throttled(_lastItemPersistTicks, job.JobId, ItemPersistIntervalTicks, force: false))
+                    PersistJob(job);
+                if (!Throttled(_lastProgressBroadcastTicks, job.JobId, ProgressBroadcastIntervalTicks, force: false))
+                    await _dashboardEvents.JobProgress(job);
+            }
+            return;
+        }
+
+        job.State = EngineProtocolParser.MapStageToState(stage);
+        job.Message = string.IsNullOrWhiteSpace(details)
+            ? EngineProtocolParser.BuildDefaultStageMessage(stage, job.Request.IsPlaylist)
+            : details;
+
+        if (!string.Equals(stage, "COMPLETED", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(stage, "FAILED", StringComparison.OrdinalIgnoreCase))
+        {
+            job.Speed = string.Empty;
+            job.Eta = "Calculating...";
+        }
+
+        _console.ReportStage(job, stage, job.Message);
+        PersistJob(job);
+
+        job.CurrentProgress = new NebulaServer.Models.Jobs.DownloadProgress
+        {
+            JobId = job.JobId,
+            Status = stage,
+            Percent = -1,
+            DownloadedBytes = 0,
+            TotalBytes = 0,
+            SpeedBytesPerSecond = -1,
+            EtaSeconds = -1,
+            Timestamp = DateTime.UtcNow
+        };
+        await _dashboardEvents.DownloadProgressChanged(job.CurrentProgress);
+        await _dashboardEvents.JobProgress(job);
+    }
+
+    private async Task HandleResultAsync(DownloadJob job, string outputName, string? originalTitle)
+    {
+        if (job.Request.IsPlaylist)
+        {
+            var isFinalSummary = string.Equals(outputName, job.JobId, StringComparison.OrdinalIgnoreCase);
+            if (isFinalSummary)
+            {
+                await TransitionTerminalStateAsync(job, job.State, "COMPLETED", "Playlist ready for download", TransferEventType.JobCompleted, percent: 100);
+                _playlistEventBus.Complete(job.JobId);
+                _console.NotifyCompleted();
+                return;
+            }
+
+            var fileName = Path.GetFileName(outputName);
+            var indexPrefix = fileName.Split('_', 2)[0];
+            if (int.TryParse(indexPrefix, out var idx) && !job.CompletedItems.ContainsKey(idx))
+            {
+                var item = TransferManifestHelper.BuildPlaylistItem(
+                    job, _storage.GetPlaylistDirectoryPath(job.JobId), fileName, idx, originalTitle);
+                job.CompletedItems[idx] = item;
+                TransferManifestHelper.BumpManifestVersion(job);
+                AppendAndPersistEvent(job, TransferEventType.ItemReady, item, $"Item ready: {fileName}");
+                _playlistEventBus.Publish(job.JobId, item);
+            }
+
+            job.Message = $"Playlist item ready: {fileName}";
+            PersistJob(job);
+            await _dashboardEvents.JobProgress(job);
+        }
+        else
+        {
+            job.OutputFileName = outputName;
+            if (originalTitle != null) job.OriginalTitle = originalTitle;
+            job.ProgressPercentage = "100%";
+            job.Speed = string.Empty;
+            job.Eta = string.Empty;
+            await TransitionTerminalStateAsync(job, JobState.COMPLETED, "COMPLETED", "File ready for download", TransferEventType.JobCompleted, percent: 100);
+            _console.NotifyCompleted();
         }
     }
 
@@ -609,19 +543,7 @@ public class JobQueueManager : BackgroundService
     {
         try
         {
-            _jobStore.Save(new JobSnapshot
-            {
-                Id = job.JobId,
-                Url = job.Request.Url,
-                Status = job.State.ToString(),
-                Progress = EngineProtocolParser.ParseProgressPercent(job.ProgressPercentage),
-                OutputPath = job.OutputFileName,
-                CreatedAt = job.CreatedAt,
-                RequestJson = JsonSerializer.Serialize(job.Request),
-                TransferJson = JsonSerializer.Serialize(TransferManifestHelper.BuildTransferSnapshot(job)),
-                ThumbnailUrl = job.ThumbnailUrl,
-                Title = job.OriginalTitle ?? string.Empty
-            });
+            _jobStore.Save(JobSnapshotMapper.From(job));
         }
         catch (Exception ex)
         {
@@ -686,47 +608,4 @@ public class JobQueueManager : BackgroundService
         }
     }
 
-    private static void WriteConsoleDetails(
-        DownloadJob job,
-        string stage,
-        string? progress,
-        string? speed,
-        string? eta,
-        string? message = null)
-    {
-        try
-        {
-            var id = job.JobId.Length > 8 ? job.JobId[..8] : job.JobId;
-            var details = new List<string>();
-            if (!string.IsNullOrWhiteSpace(progress)) details.Add(progress);
-            if (!string.IsNullOrWhiteSpace(speed)) details.Add($"Speed {speed}");
-            if (!string.IsNullOrWhiteSpace(eta)) details.Add($"ETA {eta}");
-            if (!string.IsNullOrWhiteSpace(message)) details.Add(message);
-
-            lock (ConsoleOutputLock)
-            {
-                Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] [{id}] {stage}: {string.Join(" | ", details)}");
-            }
-        }
-        catch
-        {
-            // Console output is diagnostic only and must never affect a job.
-        }
-    }
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool MessageBeep(uint uType);
-
-    private void TriggerCompletionNotification()
-    {
-        try
-        {
-            if (OperatingSystem.IsWindows())
-                MessageBeep(0x00000040);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogDebug(ex, "Failed to play Windows completion sound.");
-        }
-    }
 }

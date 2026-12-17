@@ -1,15 +1,16 @@
 ﻿using System;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Configuration;
 using NebulaServer.Helpers;
 using NebulaServer.Services;
+using NebulaServer.Services.Cookies;
 using NebulaServer.Services.Core;
 using NebulaServer.Services.Dashboard;
-using NebulaServer.Services.Licensing;
+using NebulaServer.Services.DesktopBridge;
 using NebulaServer.Services.Devices;
 using NebulaServer.Services.Jobs;
 using NebulaServer.Services.Pairing;
+using NebulaServer.Services.Security;
 using NebulaServer.Services.Server;
 using NebulaServer.Providers;
 using NebulaServer.Services.MediaExtraction;
@@ -113,8 +114,12 @@ namespace NebulaServer.Extensions
             services.AddSingleton<StorageService>();
             services.AddSingleton<SystemInfoService>();
             services.AddSingleton<PythonProcessService>();
+            services.AddSingleton<JobProcessRunner>();
+            services.AddSingleton<JobConsoleReporter>();
             services.AddSingleton<JobQueueManager>();
+            services.AddSingleton<IJobQueue>(sp => sp.GetRequiredService<JobQueueManager>());
             services.AddSingleton<JobStore>();
+            services.AddSingleton<IJobStore>(sp => sp.GetRequiredService<JobStore>());
             services.AddSingleton<DuplicateDownloadGuard>();
             services.AddSingleton<PlaylistEventBus>();
             services.AddSingleton<StreamingTransferService>();
@@ -122,28 +127,17 @@ namespace NebulaServer.Extensions
             services.AddSingleton<RecoveryStateService>();
             services.AddSingleton<PairingFileService>();
             services.AddSingleton<IPairingService, PairingService>();
+            services.AddSingleton<PairingPresentationService>();
+            services.AddSingleton<ITokenService, JwtTokenService>();
+            services.AddSingleton<ICookieService, CookieService>();
+            services.AddSingleton<IYouTubeLoginHost, YouTubeLoginWindowHost>();
+            services.AddSingleton<IDesktopInteraction, DesktopInteraction>();
             services.AddSingleton<DashboardService>();
             services.AddSingleton<DeviceRegistryService>();
             services.AddSingleton<IDashboardEvents, DashboardEventService>();
             services.AddSingleton<ServerStateService>();
-            services.AddSingleton<ServerStateFileService>();
-
-            // Licensing link to NebulaLicensingServer (see docs in README).
-            services.AddSingleton<IOptions<LicensingOptions>>(sp =>
-            {
-                var configuration = sp.GetRequiredService<IConfiguration>();
-                var options = configuration.GetSection(LicensingOptions.SectionName).Get<LicensingOptions>()
-                              ?? new LicensingOptions();
-                return Options.Create(options);
-            });
-            // Runtime-editable licensing base URL (setup page + /api/setup/licensing).
-            services.AddSingleton<LicensingUrlSettings>();
-            services.AddSingleton<LicensingClient>();
-
-            services.AddSingleton<LicenseService>();
             services.AddSingleton<ServerInfoHostedService>();
             services.AddHostedService<CoreLifecycleService>();
-            services.AddHostedService<LicenseHeartbeatService>();
 
             return services;
         }

@@ -1,5 +1,6 @@
 using NebulaServer.Models.Dashboard;
 using NebulaServer.Services.Devices;
+using NebulaServer.Services.Jobs;
 using NebulaServer.Services.Server;
 
 namespace NebulaServer.Services.Dashboard;
@@ -7,7 +8,7 @@ namespace NebulaServer.Services.Dashboard;
 public sealed class DashboardService : IDisposable
 {
     private readonly ServerStateService _serverState;
-    private readonly JobQueueManager _jobs;
+    private readonly IJobQueue _jobs;
     private readonly StorageService _storage;
     private readonly DashboardResourceMonitor _resources;
     private readonly DeviceRegistryService _devices;
@@ -16,7 +17,7 @@ public sealed class DashboardService : IDisposable
 
     public DashboardService(
      ServerStateService serverState,
-     JobQueueManager jobs,
+     IJobQueue jobs,
      StorageService storage,
      DeviceRegistryService devices)
     {
